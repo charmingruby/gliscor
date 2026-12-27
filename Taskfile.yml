@@ -2,45 +2,43 @@
 
 version: "3"
 
-vars:
-  MIGRATIONS_PATH: "db/migration"
-  DATABASE_URL: "postgres://postgres:postgres@localhost:5432/lab?sslmode=disable"
-
 tasks:
-  default:
-    desc: Run application locally with hot-reload
-    cmds:
-      - go mod tidy
-      - air
-    silent: true
-  mig:up:
-    desc: Runs the migrations up
-    cmd: migrate -path {{.MIGRATIONS_PATH}} -database "{{.DATABASE_URL}}" up
-    silent: true
-  mig:down:
-    desc: Runs the migrations down
-    cmd: migrate -path {{.MIGRATIONS_PATH}} -database "{{.DATABASE_URL}}" down
-    silent: true
-  mig:new:
-    desc: Creates a new migration
-    cmd: migrate create -ext sql -dir {{.MIGRATIONS_PATH}} -seq {{.name}}
-    silent: true
-  lint:
-    desc: Runs linter
-    cmds:
-      - go fmt ./...
-      - golangci-lint run ./...
-  lint:fix:
-    desc: Runs linter with auto-fix
-    cmds:
-      - go fmt ./...
-      - golangci-lint run --fix ./...
-  test:
-    desc: Runs tests
-    cmd: go test ./... -race
-  build:
-    desc: Builds API binary
-    cmd: go build -ldflags="-s -w" -trimpath -o bin/api ./cmd/api
   compose:
-    desc: Runs `docker compose up -d`
-    cmd: docker compose up -d
+    desc: Start the local infrastructure
+    cmd: docker compose up -d --wait
+
+  mig:up:
+    desc: Apply Ledger migrations from the host
+    cmd: migrate -path apps/ledger/db/migration -database "${DATABASE_WRITE_URL:-postgres://postgres:postgres@localhost:55432/ledger?sslmode=disable}" up
+
+  ledger:
+    desc: Run Ledger on the host
+    dir: apps/ledger
+    cmd: go run ./cmd/api
+
+  query:
+    desc: Run Query on the host
+    dir: apps/query
+    cmd: go run ./cmd/api
+
+  ledger:watch:
+    desc: Run Ledger with Air hot reload
+    dir: apps/ledger
+    cmd: air
+
+  query:watch:
+    desc: Run Query with Air hot reload
+    dir: apps/query
+    cmd: air
+
+  build:
+    desc: Build both Go services
+    cmds:
+      - for: [ledger, query]
+        cmd: go -C apps/{{.ITEM}} build -ldflags="-s -w" -trimpath -o bin/api ./cmd/api
+
+  lint:
+    desc: Format and lint both Go services
+    cmds:
+      - for: [ledger, query]
+        cmd: cd apps/{{.ITEM}} && go fmt ./... && golangci-lint run ./...
