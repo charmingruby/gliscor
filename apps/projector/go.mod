@@ -1,4 +1,4 @@
-module github.com/charmingruby/gliscor/apps/query
+module github.com/charmingruby/gliscor/apps/projector
 
 go 1.27.0
 

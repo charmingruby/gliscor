@@ -14,7 +14,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
-	"github.com/charmingruby/gliscor/apps/query/config"
+	"github.com/charmingruby/gliscor/apps/projector/config"
 )
 
 const shutdownTimeout = 30 * time.Second

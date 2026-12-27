@@ -1,15 +1,15 @@
 # Phase 0 development and operations guide
 
-Phase 0 establishes the local infrastructure and service boundaries. The Ledger and Query run as Go processes on the host. Docker Compose runs PostgreSQL, MongoDB, Kafka, Kafka Connect with Debezium, and Kafka UI.
+Phase 0 establishes the local infrastructure and service boundaries. The Ledger and Projector run as Go processes on the host. Docker Compose runs PostgreSQL, MongoDB, Kafka, Kafka Connect with Debezium, and Kafka UI.
 
-The Ledger runs the Lab ticket module against one PostgreSQL primary. Query connects to MongoDB at startup and exposes health endpoints. The synthetic CDC flow delivers inserts to Kafka. Financial posting, Query projections, and the gateway are later deliveries.
+The Ledger runs the Lab ticket module against one PostgreSQL primary. Projector connects to MongoDB at startup and exposes health endpoints. The synthetic CDC flow delivers inserts to Kafka. Financial posting, Projector projections, and the gateway are later deliveries.
 
 ## How the components communicate
 
 ```mermaid
 flowchart LR
     L["Ledger · localhost:4000"] -->|"SQL via localhost:55432"| PG["PostgreSQL · ledger-db:5432"]
-    Q["Query · localhost:4001"] -->|"MongoDB via localhost:27017"| M["MongoDB · query-db:27017"]
+    Q["Projector · localhost:4001"] -->|"MongoDB via localhost:27017"| M["MongoDB · projector-db:27017"]
     PG -->|"Logical WAL via pgoutput"| D["Debezium · connect:8083"]
     D -->|"CDC events"| K["Kafka · kafka:29092"]
     B["Browser · localhost:8080"] --> U["Kafka UI"]
@@ -19,7 +19,7 @@ flowchart LR
 
 Containers resolve service names on the Compose network. Host processes use the published loopback ports. Kafka advertises `kafka:29092` to containers and `localhost:9092` to host clients. Kafka UI uses the internal broker and Connect addresses.
 
-The Ledger uses one PostgreSQL connection pool for the ticket module. PostgreSQL runs with logical WAL enabled so Debezium can capture changes. Query uses its own MongoDB connection and checks it during startup.
+The Ledger uses one PostgreSQL connection pool for the ticket module. PostgreSQL runs with logical WAL enabled so Debezium can capture changes. Projector uses its own MongoDB connection and checks it during startup.
 
 ## Start and inspect the local stack
 
@@ -31,14 +31,14 @@ task mig:up
 task ledger
 ```
 
-Start Query in a second terminal with `task query`. Check the readiness endpoint of each process.
+Start Projector in a second terminal with `task projector`. Check the readiness endpoint of each process.
 
 ```sh
 curl -fsS http://localhost:4000/readyz
 curl -fsS http://localhost:4001/readyz
 ```
 
-The services have local defaults. See the [Ledger environment example](../apps/ledger/.env.example) and [Query environment example](../apps/query/.env.example) for `DATABASE_WRITE_URL` and `MONGODB_URI`. Export `DATABASE_WRITE_URL` in the migration terminal when applying Ledger migrations to a different database. Use `task ledger:watch` and `task query:watch` for optional Air hot reload.
+The services have local defaults. See the [Ledger environment example](../apps/ledger/.env.example) and [Projector environment example](../apps/projector/.env.example) for `DATABASE_WRITE_URL` and `MONGODB_URI`. Export `DATABASE_WRITE_URL` in the migration terminal when applying Ledger migrations to a different database. Use `task ledger:watch` and `task projector:watch` for optional Air hot reload.
 
 ### Reproduce CDC
 
@@ -61,7 +61,7 @@ The connector uses `snapshot.mode=no_data`. Insert the probe after capture is ac
 | --- | --- |
 | Startup, migrations, build, and lint commands | [Taskfile.yml](../Taskfile.yml) |
 | Infrastructure images, ports, and volumes | [docker-compose.yml](../docker-compose.yml) |
-| Service wiring and environment configuration | [Ledger startup](../apps/ledger/cmd/api/main.go), [Ledger config](../apps/ledger/config/config.go), [Query startup](../apps/query/cmd/api/main.go), [Query config](../apps/query/config/config.go) |
+| Service wiring and environment configuration | [Ledger startup](../apps/ledger/cmd/api/main.go), [Ledger config](../apps/ledger/config/config.go), [Projector startup](../apps/projector/cmd/api/main.go), [Projector config](../apps/projector/config/config.go) |
 | Lab reference for endpoints, use cases, and repositories | [Ticket module](../apps/ledger/internal/ticket) |
 | Ledger schema and CDC publication | [Ledger migrations](../apps/ledger/db/migration) |
 | Source database, replication slot, and table filters for CDC | [Debezium configuration](../infra/cdc/ledger.json) |
@@ -71,7 +71,7 @@ Use numbered SQL migrations for schema changes and run `task mig:up`. For change
 
 ```sh
 env -u TEST_DATABASE_URL go -C apps/ledger test -p 1 -race ./...
-go -C apps/query test -race ./...
+go -C apps/projector test -race ./...
 ```
 
 | Symptom | First check |
@@ -81,7 +81,7 @@ go -C apps/query test -race ./...
 | Connector registration fails | Check that `task mig:up` created `ledger_cdc`, then check the connector task details in Kafka UI. |
 | The CDC topic has no events | Confirm the task is running, insert a new probe row, and check the Connect logs. |
 
-Stop the Go processes, then use `docker compose down --remove-orphans` to stop the infrastructure while preserving data volumes.
+Stop the Go processes, then use `docker compose down --remove-orphans` to stop the infrastructure while preserving data volumes. Use the same command before restarting a stack that ran the previous MongoDB service name. The Projector reuses the `query-mongo-data` volume and the existing MongoDB database name.
 
 ## Phase 0 validation
 
