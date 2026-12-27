@@ -1,24 +1,20 @@
-# Lab
+# Gliscor
 
-A lean Go foundation to build on, AI-friendly by design.
-
-## What is this?
-
-A place to validate Go ideas quickly. Copy a domain, tweak, and see if it works.
+A double-entry ledger with independent Ledger and Query services built on Lab.
 
 ## Getting Started
 
+Install Go, Task, Docker Compose, and [golang-migrate](https://github.com/golang-migrate/migrate/tree/master/cmd/migrate) with PostgreSQL support.
+
 ```sh
-cp .env.example .env
-docker compose up -d
+task compose
 task mig:up
-task
+task ledger
 ```
 
-## Skills
-
-Follow the [installation instructions in the qwer README](https://github.com/charmingruby/qwer#install).
+Run `task query` in another terminal.
 
 ## Docs
 
-[Lab documentation](https://github.com/charmingruby/qwer/blob/main/docs/lab/README.md)
+- [Phase 0 operations guide](docs/phase-0.md)
+- [Lab documentation](https://github.com/charmingruby/qwer/blob/main/docs/lab/README.md)
