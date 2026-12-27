@@ -1,6 +1,6 @@
 # Gliscor
 
-A double-entry ledger with independent Ledger and Query services built on Lab.
+A double-entry ledger with independent Ledger and Projector services built on Lab.
 
 ## Getting Started
 
@@ -12,7 +12,7 @@ task mig:up
 task ledger
 ```
 
-Run `task query` in another terminal.
+Run `task projector` in another terminal.
 
 ## Docs
 
