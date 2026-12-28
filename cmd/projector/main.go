@@ -14,7 +14,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
-	"github.com/charmingruby/gliscor/internal/projector/config"
+	"github.com/charmingruby/gliscor/config"
 )
 
 const shutdownTimeout = 30 * time.Second
@@ -36,7 +36,7 @@ func run() error {
 
 	log := logging.InitLogger()
 
-	cfg, err := config.Load()
+	cfg, err := config.LoadProjector()
 	if err != nil {
 		log.Error("config: error loading config", "error", err)
 		return err

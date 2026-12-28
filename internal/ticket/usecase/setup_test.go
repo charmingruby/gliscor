@@ -28,7 +28,7 @@ type testService struct {
 func newTestService(t *testing.T) testService {
 	t.Helper()
 
-	db := postgrex.ConnectContainer(t, "lab_test", "internal/ledger/db/migration")
+	db := postgrex.ConnectContainer(t, "lab_test", "db/ledger/migration")
 
 	repo, err := repository.NewTicketRepository(db)
 	require.NoError(t, err)

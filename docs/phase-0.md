@@ -61,9 +61,9 @@ The connector uses `snapshot.mode=no_data`. Insert the probe after capture is ac
 | --- | --- |
 | Startup, migrations, build, and lint commands | [Taskfile.yml](../Taskfile.yml) |
 | Infrastructure images, ports, and volumes | [docker-compose.yml](../docker-compose.yml) |
-| Service wiring and environment configuration | [Ledger startup](../cmd/ledger/main.go), [Ledger config](../internal/ledger/config/config.go), [Projector startup](../cmd/projector/main.go), [Projector config](../internal/projector/config/config.go) |
+| Service wiring and environment configuration | [Ledger startup](../cmd/ledger/main.go), [Ledger config](../config/ledger.go), [Projector startup](../cmd/projector/main.go), [Projector config](../config/projector.go) |
 | Lab reference for endpoints, use cases, and repositories | [Ticket module](../internal/ticket) |
-| Ledger schema and CDC publication | [Ledger migrations](../internal/ledger/db/migration) |
+| Ledger schema and CDC publication | [Ledger migrations](../db/ledger/migration) |
 | Source database, replication slot, and table filters for CDC | [Debezium configuration](../infra/cdc/ledger.json) |
 | Continuous integration | [Build workflow](../.github/workflows/ci.yml) |
 

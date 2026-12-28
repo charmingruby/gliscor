@@ -13,7 +13,7 @@ import (
 	"github.com/charmingruby/erebor/o11y/logging"
 	"github.com/charmingruby/erebor/store/postgrex"
 
-	"github.com/charmingruby/gliscor/internal/ledger/config"
+	"github.com/charmingruby/gliscor/config"
 	"github.com/charmingruby/gliscor/internal/ticket"
 )
 
@@ -36,7 +36,7 @@ func run() error {
 
 	log := logging.InitLogger()
 
-	cfg, err := config.Load()
+	cfg, err := config.LoadLedger()
 	if err != nil {
 		log.Error("config: error loading config", "error", err)
 		return err

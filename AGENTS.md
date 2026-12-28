@@ -6,9 +6,11 @@ When a Lab convention is unclear or you need to check whether an approach fits t
 
 ## Project manifest
 
-Read the root [lab.yml](lab.yml) and the affected application's `AGENTS.md` when present before planning changes. It declares project-specific settings. Use the QWER Lab guides to interpret the sections relevant to the task.
+Read the root [lab.yml](lab.yml) before planning changes. It declares project-specific settings. Use the QWER Lab guides to interpret the sections relevant to the task.
 
 See [README.md](README.md) and [Taskfile.yml](Taskfile.yml) for setup and verification.
+
+Projector owns its MongoDB database and projection collections. Ledger data arrives through Kafka.
 
 ## Git workflow
 

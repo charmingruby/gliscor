@@ -9,7 +9,7 @@ tasks:
 
   mig:up:
     desc: Apply Ledger migrations from the host
-    cmd: migrate -path internal/ledger/db/migration -database "${DATABASE_WRITE_URL:-postgres://postgres:postgres@localhost:55432/ledger?sslmode=disable}" up
+    cmd: migrate -path db/ledger/migration -database "${DATABASE_WRITE_URL:-postgres://postgres:postgres@localhost:55432/ledger?sslmode=disable}" up
 
   ledger:
     desc: Run Ledger on the host

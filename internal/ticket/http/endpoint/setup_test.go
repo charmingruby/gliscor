@@ -23,7 +23,7 @@ func TestMain(m *testing.M) {
 func newTestEndpoint(t *testing.T) (*endpoint.Endpoint, *usecase.Usecase) {
 	t.Helper()
 
-	db := postgrex.ConnectContainer(t, "lab_test", "internal/ledger/db/migration")
+	db := postgrex.ConnectContainer(t, "lab_test", "db/ledger/migration")
 
 	repo, err := repository.NewTicketRepository(db)
 	require.NoError(t, err)
