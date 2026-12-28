@@ -1,4 +1,4 @@
 testing:
   usecase: true
-  delivery: true
+  delivery: false
   repository: false

@@ -1,4 +1,4 @@
-# Gliscor
+# Lab
 
 Use [lab-impl](https://github.com/charmingruby/qwer/blob/main/skills/lab-impl/SKILL.md) for every implementation task, including features, fixes, and refactors. Read the skill before editing and follow it through verification.
 
@@ -9,8 +9,6 @@ When a Lab convention is unclear or you need to check whether an approach fits t
 Read the root [lab.yml](lab.yml) before planning changes. It declares project-specific settings. Use the QWER Lab guides to interpret the sections relevant to the task.
 
 See [README.md](README.md) and [Taskfile.yml](Taskfile.yml) for setup and verification.
-
-Projector owns its MongoDB database and projection collections. Ledger data arrives through Kafka.
 
 ## Git workflow
 
