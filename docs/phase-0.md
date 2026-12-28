@@ -38,7 +38,7 @@ curl -fsS http://localhost:4000/readyz
 curl -fsS http://localhost:4001/readyz
 ```
 
-The services have local defaults. See the [Ledger environment example](../apps/ledger/.env.example) and [Projector environment example](../apps/projector/.env.example) for `DATABASE_WRITE_URL` and `MONGODB_URI`. Export `DATABASE_WRITE_URL` in the migration terminal when applying Ledger migrations to a different database. Use `task ledger:watch` and `task projector:watch` for optional Air hot reload.
+The services have local defaults. Put optional environment files in `cmd/ledger/.env` and `cmd/projector/.env`. Task runs each service from its command directory. See the [Ledger environment example](../cmd/ledger/.env.example) and [Projector environment example](../cmd/projector/.env.example) for `DATABASE_WRITE_URL` and `MONGODB_URI`. Export `DATABASE_WRITE_URL` in the migration terminal when applying Ledger migrations to a different database. Use `task ledger:watch` and `task projector:watch` for optional Air hot reload.
 
 ### Reproduce CDC
 
@@ -61,17 +61,16 @@ The connector uses `snapshot.mode=no_data`. Insert the probe after capture is ac
 | --- | --- |
 | Startup, migrations, build, and lint commands | [Taskfile.yml](../Taskfile.yml) |
 | Infrastructure images, ports, and volumes | [docker-compose.yml](../docker-compose.yml) |
-| Service wiring and environment configuration | [Ledger startup](../apps/ledger/cmd/api/main.go), [Ledger config](../apps/ledger/config/config.go), [Projector startup](../apps/projector/cmd/api/main.go), [Projector config](../apps/projector/config/config.go) |
-| Lab reference for endpoints, use cases, and repositories | [Ticket module](../apps/ledger/internal/ticket) |
-| Ledger schema and CDC publication | [Ledger migrations](../apps/ledger/db/migration) |
+| Service wiring and environment configuration | [Ledger startup](../cmd/ledger/main.go), [Ledger config](../internal/ledger/config/config.go), [Projector startup](../cmd/projector/main.go), [Projector config](../internal/projector/config/config.go) |
+| Lab reference for endpoints, use cases, and repositories | [Ticket module](../internal/ticket) |
+| Ledger schema and CDC publication | [Ledger migrations](../internal/ledger/db/migration) |
 | Source database, replication slot, and table filters for CDC | [Debezium configuration](../infra/cdc/ledger.json) |
 | Continuous integration | [Build workflow](../.github/workflows/ci.yml) |
 
-Use numbered SQL migrations for schema changes and run `task mig:up`. For changes to captured tables, review the publication and connector filters together. Run `task build` and `task lint` locally. CI runs the build, and the existing integration tests use disposable PostgreSQL containers through Testcontainers.
+Use numbered SQL migrations for schema changes and run `task mig:up`. For changes to captured tables, review the publication and connector filters together. Run `task build` and `task lint` locally. The build produces `bin/ledger` and `bin/projector` from the root Go module. CI runs the build, and the existing integration tests use disposable PostgreSQL containers through Testcontainers.
 
 ```sh
-env -u TEST_DATABASE_URL go -C apps/ledger test -p 1 -race ./...
-go -C apps/projector test -race ./...
+env -u TEST_DATABASE_URL go test -p 1 -race ./...
 ```
 
 | Symptom | First check |

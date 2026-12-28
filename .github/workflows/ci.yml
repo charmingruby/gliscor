@@ -19,8 +19,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: apps/ledger/go.mod
-          cache-dependency-path: apps/*/go.sum
+          go-version-file: go.mod
 
       - name: Install Task
         uses: arduino/setup-task@v2
