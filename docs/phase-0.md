@@ -27,7 +27,7 @@ Install Go, Task, Docker Compose, and the PostgreSQL build of `golang-migrate`. 
 
 ```sh
 task compose
-task mig:up
+task mig:up DB_NAME=ledger DB_PORT=55432
 task ledger
 ```
 
@@ -38,7 +38,9 @@ curl -fsS http://localhost:4000/readyz
 curl -fsS http://localhost:4001/readyz
 ```
 
-The services have local defaults. Put optional environment files in `cmd/ledger/.env` and `cmd/projector/.env`. Task runs each service from its command directory. See the [Ledger environment example](../cmd/ledger/.env.example) and [Projector environment example](../cmd/projector/.env.example) for `DATABASE_WRITE_URL` and `MONGODB_URI`. Export `DATABASE_WRITE_URL` in the migration terminal when applying Ledger migrations to a different database. Use `task ledger:watch` and `task projector:watch` for optional Air hot reload.
+`task mig:up` uses `DB_NAME` for both the PostgreSQL database name and the migration directory `db/<name>/migration/`. `DB_PORT` is the port published on the host.
+
+The services have local defaults. Put optional environment files in `cmd/ledger/.env` and `cmd/projector/.env`. Task runs each service from its command directory. See the [Ledger environment example](../cmd/ledger/.env.example) and [Projector environment example](../cmd/projector/.env.example) for `DATABASE_WRITE_URL` and `MONGODB_URI`. Use `task ledger:watch` and `task projector:watch` for optional Air hot reload.
 
 ### Reproduce CDC
 
@@ -67,7 +69,7 @@ The connector uses `snapshot.mode=no_data`. Insert the probe after capture is ac
 | Source database, replication slot, and table filters for CDC | [Debezium configuration](../infra/cdc/ledger.json) |
 | Continuous integration | [Build workflow](../.github/workflows/ci.yml) |
 
-Use numbered SQL migrations for schema changes and run `task mig:up`. For changes to captured tables, review the publication and connector filters together. Run `task build` and `task lint` locally. The build produces `bin/ledger` and `bin/projector` from the root Go module. CI runs the build, and the existing integration tests use disposable PostgreSQL containers through Testcontainers.
+Use numbered SQL migrations for schema changes and run `task mig:up DB_NAME=ledger DB_PORT=55432`. For changes to captured tables, review the publication and connector filters together. Run `task build` and `task lint` locally. The build produces `bin/ledger` and `bin/projector` from the root Go module. CI runs the build, and the existing integration tests use disposable PostgreSQL containers through Testcontainers.
 
 ```sh
 env -u TEST_DATABASE_URL go test -p 1 -race ./...
@@ -77,7 +79,7 @@ env -u TEST_DATABASE_URL go test -p 1 -race ./...
 | --- | --- |
 | An API exits during startup | Read the Go process logs, check its database URL, and run `docker compose ps`. |
 | Kafka Connect is unavailable in the UI | Inspect `docker compose logs --tail=100 connect kafka`. Connect can still be starting after the databases are healthy. |
-| Connector registration fails | Check that `task mig:up` created `ledger_cdc`, then check the connector task details in Kafka UI. |
+| Connector registration fails | Check that the Ledger migrations created `ledger_cdc`, then check the connector task details in Kafka UI. |
 | The CDC topic has no events | Confirm the task is running, insert a new probe row, and check the Connect logs. |
 
 Stop the Go processes, then use `docker compose down --remove-orphans` to stop the infrastructure while preserving data volumes. Use the same command before restarting a stack that ran the previous MongoDB service name. The Projector reuses the `query-mongo-data` volume and the existing MongoDB database name.

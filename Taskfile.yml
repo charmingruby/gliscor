@@ -8,8 +8,13 @@ tasks:
     cmd: docker compose up -d --wait
 
   mig:up:
-    desc: Apply Ledger migrations from the host
-    cmd: migrate -path db/ledger/migration -database "${DATABASE_WRITE_URL:-postgres://postgres:postgres@localhost:55432/ledger?sslmode=disable}" up
+    desc: Apply PostgreSQL migrations from the host
+    requires:
+      vars: [DB_NAME, DB_PORT]
+    env:
+      GLISCOR_MIGRATION_DB_NAME: "{{.DB_NAME}}"
+      GLISCOR_MIGRATION_DB_PORT: "{{.DB_PORT}}"
+    cmd: migrate -path "db/${GLISCOR_MIGRATION_DB_NAME}/migration" -database "postgres://postgres:postgres@localhost:${GLISCOR_MIGRATION_DB_PORT}/${GLISCOR_MIGRATION_DB_NAME}?sslmode=disable" up
 
   ledger:
     desc: Run Ledger on the host
