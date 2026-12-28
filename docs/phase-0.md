@@ -40,7 +40,7 @@ curl -fsS http://localhost:4001/readyz
 
 `task mig:up` uses `DB_NAME` for both the PostgreSQL database name and the migration directory `db/<name>/migration/`. `DB_PORT` is the port published on the host.
 
-The services have local defaults. Put optional environment files in `cmd/ledger/.env` and `cmd/projector/.env`. Task runs each service from its command directory. See the [Ledger environment example](../cmd/ledger/.env.example) and [Projector environment example](../cmd/projector/.env.example) for `DATABASE_WRITE_URL` and `MONGODB_URI`. Use `task ledger:watch` and `task projector:watch` for optional Air hot reload.
+The services have local defaults. Put optional environment files in `cmd/ledger/.env` and `cmd/projector/.env`. Task runs each service from its command directory. See the [Ledger environment example](../cmd/ledger/.env.example) and [Projector environment example](../cmd/projector/.env.example) for `DATABASE_URL` and `MONGODB_URI`. Use `task ledger:watch` and `task projector:watch` for optional Air hot reload.
 
 ### Reproduce CDC
 

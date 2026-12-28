@@ -43,7 +43,7 @@ func run() error {
 	}
 
 	log.Info("postgres: connecting...")
-	db, err := postgrex.Connect(ctx, cfg.WriteURL)
+	db, err := postgrex.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
 		log.Error("postgres: connection error", "error", err)
 		return err
