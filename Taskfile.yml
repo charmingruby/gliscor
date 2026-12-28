@@ -8,37 +8,40 @@ tasks:
     cmd: docker compose up -d --wait
 
   mig:up:
-    desc: Apply Ledger migrations from the host
-    cmd: migrate -path apps/ledger/db/migration -database "${DATABASE_WRITE_URL:-postgres://postgres:postgres@localhost:55432/ledger?sslmode=disable}" up
+    desc: Apply PostgreSQL migrations from the host
+    requires:
+      vars: [DB_NAME, DB_PORT]
+    env:
+      GLISCOR_MIGRATION_DB_NAME: "{{.DB_NAME}}"
+      GLISCOR_MIGRATION_DB_PORT: "{{.DB_PORT}}"
+    cmd: migrate -path "db/${GLISCOR_MIGRATION_DB_NAME}/migration" -database "postgres://postgres:postgres@localhost:${GLISCOR_MIGRATION_DB_PORT}/${GLISCOR_MIGRATION_DB_NAME}?sslmode=disable" up
 
   ledger:
     desc: Run Ledger on the host
-    dir: apps/ledger
-    cmd: go run ./cmd/api
+    dir: cmd/ledger
+    cmd: go run .
 
   projector:
     desc: Run Projector on the host
-    dir: apps/projector
-    cmd: go run ./cmd/api
+    dir: cmd/projector
+    cmd: go run .
 
   ledger:watch:
     desc: Run Ledger with Air hot reload
-    dir: apps/ledger
-    cmd: air
+    cmd: air -c cmd/ledger/.air.toml
 
   projector:watch:
     desc: Run Projector with Air hot reload
-    dir: apps/projector
-    cmd: air
+    cmd: air -c cmd/projector/.air.toml
 
   build:
     desc: Build both Go services
     cmds:
       - for: [ledger, projector]
-        cmd: go -C apps/{{.ITEM}} build -ldflags="-s -w" -trimpath -o bin/api ./cmd/api
+        cmd: go build -ldflags="-s -w" -trimpath -o bin/{{.ITEM}} ./cmd/{{.ITEM}}
 
   lint:
     desc: Format and lint both Go services
     cmds:
-      - for: [ledger, projector]
-        cmd: cd apps/{{.ITEM}} && go fmt ./... && golangci-lint run ./...
+      - go fmt ./...
+      - golangci-lint run ./...

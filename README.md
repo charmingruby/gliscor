@@ -8,7 +8,7 @@ Install Go, Task, Docker Compose, and [golang-migrate](https://github.com/golang
 
 ```sh
 task compose
-task mig:up
+task mig:up DB_NAME=ledger DB_PORT=55432
 task ledger
 ```
 
