@@ -23,13 +23,11 @@ tasks:
 
   ledger:watch:
     desc: Run Ledger with Air hot reload
-    dir: cmd/ledger
-    cmd: air
+    cmd: air -c cmd/ledger/.air.toml
 
   projector:watch:
     desc: Run Projector with Air hot reload
-    dir: cmd/projector
-    cmd: air
+    cmd: air -c cmd/projector/.air.toml
 
   build:
     desc: Build both Go services
