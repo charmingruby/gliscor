@@ -14,7 +14,7 @@ import (
 	"github.com/charmingruby/gliscor/internal/shared/customerr"
 )
 
-func (u *Usecase) Post(ctx context.Context, request model.Request) (model.Outcome, error) {
+func (u *Usecase) PostTransaction(ctx context.Context, request model.Request) (model.Outcome, error) {
 	canonical, err := json.Marshal(request.Command)
 	if err != nil {
 		return model.Outcome{}, customerr.Internal("encode posting command", err)
@@ -31,33 +31,32 @@ func (u *Usecase) Post(ctx context.Context, request model.Request) (model.Outcom
 			return err
 		}
 		if !claimed {
-			outcome, err = u.replay(ctx, tx.Idempotency, request, hash[:])
+			outcome, err = u.replayTransaction(ctx, tx.Idempotency, request, hash[:])
 			return err
 		}
 
-		outcome, err = u.postTransaction(ctx, tx, request, transactionID, debitID, creditID)
+		outcome, err = u.createTransaction(ctx, tx, request, transactionID, debitID, creditID)
 		if err != nil {
 			return err
 		}
 		return tx.Idempotency.Finish(ctx, claimID, outcome)
 	})
-	if err != nil {
-		if customerr.IsType(err, customerr.TypeConflict) {
-			return model.Outcome{}, err
-		}
-		if errors.Is(err, repository.ErrCommitUncertain) {
-			return model.Outcome{}, customerr.New(customerr.TypeUnavailable, "posting unavailable", err).
-				WithCode("posting_unavailable")
-		}
+	switch {
+	case customerr.IsType(err, customerr.TypeConflict):
+		return model.Outcome{}, err
+	case errors.Is(err, repository.ErrCommitUncertain):
+		return model.Outcome{}, customerr.New(customerr.TypeUnavailable, "posting unavailable", err).
+			WithCode("posting_unavailable")
+	case err != nil:
 		return model.Outcome{}, customerr.Internal("post transaction", err)
-	}
-	if outcome.Code != "" {
+	case outcome.Code != "":
 		return outcome, customerr.Validation(outcome.Code).WithCode(outcome.Code)
+	default:
+		return outcome, nil
 	}
-	return outcome, nil
 }
 
-func (u *Usecase) replay(
+func (u *Usecase) replayTransaction(
 	ctx context.Context,
 	repo *repository.IdempotencyRepository,
 	request model.Request,
@@ -76,7 +75,7 @@ func (u *Usecase) replay(
 	return saved.Outcome, nil
 }
 
-func (u *Usecase) postTransaction(
+func (u *Usecase) createTransaction(
 	ctx context.Context,
 	tx repository.Transaction,
 	request model.Request,
@@ -118,12 +117,7 @@ func (u *Usecase) postTransaction(
 		return model.Outcome{}, err
 	}
 	if err := tx.Postings.Create(
-		ctx,
-		debitID,
-		transactionID,
-		request.TenantID,
-		source,
-		-command.AmountMinor,
+		ctx, debitID, transactionID, request.TenantID, source, -command.AmountMinor,
 	); err != nil {
 		return model.Outcome{}, err
 	}
@@ -131,12 +125,7 @@ func (u *Usecase) postTransaction(
 		return model.Outcome{}, err
 	}
 	if err := tx.Postings.Create(
-		ctx,
-		creditID,
-		transactionID,
-		request.TenantID,
-		destination,
-		command.AmountMinor,
+		ctx, creditID, transactionID, request.TenantID, destination, command.AmountMinor,
 	); err != nil {
 		return model.Outcome{}, err
 	}
