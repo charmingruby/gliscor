@@ -33,7 +33,7 @@ tasks:
       OPEN_ACCOUNT: "{{.ACCOUNT}}"
       OPEN_ASSET: "{{.ASSET}}"
       OPEN_AMOUNT: "{{.AMOUNT}}"
-    cmd: go run ../ledger-cli open "$OPEN_TENANT" "$OPEN_KEY" "$OPEN_COUNTERPARTY" "$OPEN_ACCOUNT" "$OPEN_ASSET" "$OPEN_AMOUNT"
+    cmd: go run ../cli open "$OPEN_TENANT" "$OPEN_KEY" "$OPEN_COUNTERPARTY" "$OPEN_ACCOUNT" "$OPEN_ASSET" "$OPEN_AMOUNT"
 
   projector:
     desc: Run Projector on the host
@@ -69,7 +69,7 @@ tasks:
   build:
     desc: Build the Go applications
     cmds:
-      - for: [ledger, ledger-cli, projector, query, backoffice]
+      - for: [ledger, cli, projector, query, backoffice]
         cmd: go build -ldflags="-s -w" -trimpath -o bin/{{.ITEM}} ./cmd/{{.ITEM}}
 
   lint:

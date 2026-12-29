@@ -33,7 +33,7 @@ func run() error {
 	defer stop()
 
 	command := &cobra.Command{
-		Use: "ledger-cli", Short: "Ledger support operations",
+		Use: "cli", Short: "Gliscor support operations",
 		SilenceUsage: true, SilenceErrors: true,
 	}
 	command.AddCommand(&cobra.Command{
