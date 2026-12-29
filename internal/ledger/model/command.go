@@ -13,12 +13,12 @@ const (
 )
 
 type Command struct {
-	Type                 CommandType `json:"type"                         validate:"required,oneof=transfer"`
-	SourceAccountID      string      `json:"source_account_id"            validate:"required,max=128"`
-	DestinationAccountID string      `json:"destination_account_id"       validate:"required,max=128"`
-	Asset                string      `json:"asset"                        validate:"required,max=16"`
-	BusinessReference    string      `json:"business_reference,omitempty" validate:"max=128"`
-	AmountMinor          int64       `json:"amount_minor"                 validate:"gt=0"`
+	Type                 CommandType `json:"type"`
+	SourceAccountID      string      `json:"source_account_id"`
+	DestinationAccountID string      `json:"destination_account_id"`
+	Asset                string      `json:"asset"`
+	BusinessReference    string      `json:"business_reference,omitempty"`
+	AmountMinor          int64       `json:"amount_minor"`
 }
 
 var (

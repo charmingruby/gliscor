@@ -21,11 +21,6 @@ tasks:
     dir: cmd/ledger
     cmd: go run .
 
-  cli:
-    desc: Run a Gliscor support command
-    dir: cmd/ledger
-    cmd: go run ../cli {{range .CLI_ARGS_LIST}}{{shellQuote .}} {{end}}
-
   projector:
     desc: Run Projector on the host
     dir: cmd/projector
@@ -60,7 +55,7 @@ tasks:
   build:
     desc: Build the Go applications
     cmds:
-      - for: [ledger, cli, projector, query, backoffice]
+      - for: [ledger, projector, query, backoffice]
         cmd: go build -ldflags="-s -w" -trimpath -o bin/{{.ITEM}} ./cmd/{{.ITEM}}
 
   lint:

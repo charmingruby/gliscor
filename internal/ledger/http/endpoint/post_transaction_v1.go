@@ -2,7 +2,6 @@ package endpoint
 
 import (
 	"net/http"
-	"strings"
 
 	"github.com/charmingruby/erebor/httpx"
 
@@ -10,50 +9,38 @@ import (
 	"github.com/charmingruby/gliscor/internal/shared/customerr"
 )
 
+type PostTransactionV1Request struct {
+	Type                 string `json:"type"                         validate:"required,oneof=transfer"`
+	SourceAccountID      string `json:"source_account_id"            validate:"required,max=128"`
+	DestinationAccountID string `json:"destination_account_id"       validate:"required,max=128"`
+	Asset                string `json:"asset"                        validate:"required,max=16"`
+	BusinessReference    string `json:"business_reference,omitempty" validate:"max=128"`
+	AmountMinor          int64  `json:"amount_minor"                 validate:"gt=0"`
+}
+
 func (e *Endpoint) PostTransactionV1(w http.ResponseWriter, r *http.Request) {
-	req := model.Request{
-		TenantID: strings.TrimSpace(r.Header.Get("X-Tenant-ID")),
-		ClientID: strings.TrimSpace(r.Header.Get("X-Client-ID")),
-		Key:      strings.TrimSpace(r.Header.Get("Idempotency-Key")),
-	}
-
-	if !validHeader(req.TenantID) || !validHeader(req.ClientID) || !validHeader(req.Key) {
-		customerr.HandleHTTPErr(
-			w,
-			r,
-			customerr.New(customerr.TypeBadRequest, "invalid_context_headers", nil).WithCode("invalid_context_headers"),
-		)
-		return
-	}
-
-	body, err := httpx.ParseRequest[model.Command](w, r)
+	body, err := httpx.ParseRequest[PostTransactionV1Request](w, r)
 	if err != nil {
 		return
 	}
 
-	req.Command = *body
-	req.Command.SourceAccountID = strings.TrimSpace(req.Command.SourceAccountID)
-	req.Command.DestinationAccountID = strings.TrimSpace(req.Command.DestinationAccountID)
-	req.Command.Asset = strings.ToUpper(strings.TrimSpace(req.Command.Asset))
-	req.Command.BusinessReference = strings.TrimSpace(req.Command.BusinessReference)
-	if req.Command.SourceAccountID == "" || req.Command.DestinationAccountID == "" || req.Command.Asset == "" {
-		customerr.HandleHTTPErr(
-			w,
-			r,
-			customerr.New(customerr.TypeBadRequest, "invalid_command", nil).WithCode("invalid_command"),
-		)
-		return
-	}
-
-	outcome, err := e.uc.Post(r.Context(), req)
+	outcome, err := e.uc.Post(r.Context(), model.Request{
+		TenantID: r.Header.Get("X-Tenant-ID"),
+		ClientID: r.Header.Get("X-Client-ID"),
+		Key:      r.Header.Get("Idempotency-Key"),
+		Command: model.Command{
+			Type:                 model.CommandType(body.Type),
+			SourceAccountID:      body.SourceAccountID,
+			DestinationAccountID: body.DestinationAccountID,
+			Asset:                body.Asset,
+			BusinessReference:    body.BusinessReference,
+			AmountMinor:          body.AmountMinor,
+		},
+	})
 	if err != nil {
 		customerr.HandleHTTPErr(w, r, err)
 		return
 	}
 
 	httpx.WriteCreatedResponse(w, outcome)
-}
-
-func validHeader(value string) bool {
-	return value != "" && len(value) <= 128
 }

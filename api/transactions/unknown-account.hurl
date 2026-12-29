@@ -1,12 +1,12 @@
 POST {{ kong_url }}/transactions
 Content-Type: application/json
-X-Tenant-ID: hurl-{{ run_id }}
+X-Tenant-ID: demo
 X-Client-ID: hurl
 Idempotency-Key: unknown-account
 {
   "type": "transfer",
-  "source_account_id": "hurl-{{ run_id }}-alice",
-  "destination_account_id": "hurl-{{ run_id }}-missing",
+  "source_account_id": "demo-alice",
+  "destination_account_id": "demo-missing",
   "asset": "BRL",
   "amount_minor": 1000
 }

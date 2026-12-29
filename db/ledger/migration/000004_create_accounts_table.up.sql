@@ -13,3 +13,9 @@ CREATE TABLE accounts (
 
 CREATE UNIQUE INDEX accounts_opening_counterparty_idx
     ON accounts (tenant_id, asset) WHERE opening_counterparty;
+
+-- Local lab fixtures.
+INSERT INTO accounts (id, tenant_id, asset, opening_counterparty, posted_balance_minor, available_balance_minor)
+VALUES ('demo-opening', 'demo', 'BRL', true, -10000, -10000),
+       ('demo-alice', 'demo', 'BRL', false, 10000, 10000),
+       ('demo-bob', 'demo', 'BRL', false, 0, 0);

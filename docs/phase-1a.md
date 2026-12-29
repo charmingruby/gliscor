@@ -9,7 +9,7 @@ Run the Go processes locally and start their infrastructure with `task compose`.
 | `task backoffice` | Operational API foundation, HTTP on 4002 | PostgreSQL standby on 55433 |
 | `task projector` | Worker foundation with its own MongoDB connection | MongoDB on 27017 |
 
-Ledger and Backoffice each load `DATABASE_URL` from their own command environment. Projector and Query each load `MONGODB_URI`. Copy the relevant `.env.example` to `.env` in its `cmd/` directory for local overrides. Each process also has a `:watch` task. `task build` produces the four service binaries and `cli` and is the CI entry point.
+Ledger and Backoffice each load `DATABASE_URL` from their own command environment. Projector and Query each load `MONGODB_URI`. Copy the relevant `.env.example` to `.env` in its `cmd/` directory for local overrides. Each process also has a `:watch` task. `task build` produces the four service binaries and is the CI entry point.
 
 Ledger and Query check their database on `/readyz`. Projector is a worker and reports a successful MongoDB connection in its startup log.
 

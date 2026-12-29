@@ -103,12 +103,12 @@ func TestPosting(t *testing.T) {
 	require.Zero(t, claims)
 
 	var entries int
-	require.NoError(t, db.GetContext(ctx, &entries, "SELECT count(*) FROM posting"))
+	require.NoError(t, db.GetContext(ctx, &entries, "SELECT count(*) FROM posting WHERE tenant_id='tenant'"))
 	require.Equal(t, 4, entries)
 
 	var balances []int64
 	require.NoError(t, db.SelectContext(
-		ctx, &balances, "SELECT available_balance_minor FROM accounts ORDER BY id",
+		ctx, &balances, "SELECT available_balance_minor FROM accounts WHERE tenant_id='tenant' ORDER BY id",
 	))
 	require.Equal(t, []int64{80, -100, 20}, balances)
 
@@ -150,6 +150,6 @@ func TestConcurrentReplayUsesOnePosting(t *testing.T) {
 	require.Equal(t, outcomes[0], outcomes[1])
 
 	var entries int
-	require.NoError(t, db.GetContext(ctx, &entries, "SELECT count(*) FROM posting"))
+	require.NoError(t, db.GetContext(ctx, &entries, "SELECT count(*) FROM posting WHERE tenant_id='tenant'"))
 	require.Equal(t, 2, entries)
 }
