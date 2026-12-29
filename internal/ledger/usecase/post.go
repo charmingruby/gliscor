@@ -31,11 +31,11 @@ func (u *Usecase) Post(ctx context.Context, request model.Request) (model.Outcom
 			return err
 		}
 		if !claimed {
-			outcome, err = replay(ctx, tx.Idempotency, request, hash[:])
+			outcome, err = u.replay(ctx, tx.Idempotency, request, hash[:])
 			return err
 		}
 
-		outcome, err = postTransaction(ctx, tx, request, transactionID, debitID, creditID)
+		outcome, err = u.postTransaction(ctx, tx, request, transactionID, debitID, creditID)
 		if err != nil {
 			return err
 		}
@@ -57,7 +57,7 @@ func (u *Usecase) Post(ctx context.Context, request model.Request) (model.Outcom
 	return outcome, nil
 }
 
-func replay(
+func (u *Usecase) replay(
 	ctx context.Context,
 	repo *repository.IdempotencyRepository,
 	request model.Request,
@@ -76,7 +76,7 @@ func replay(
 	return saved.Outcome, nil
 }
 
-func postTransaction(
+func (u *Usecase) postTransaction(
 	ctx context.Context,
 	tx repository.Transaction,
 	request model.Request,
