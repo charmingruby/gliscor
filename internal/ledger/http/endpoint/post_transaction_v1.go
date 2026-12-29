@@ -1,0 +1,46 @@
+package endpoint
+
+import (
+	"net/http"
+
+	"github.com/charmingruby/erebor/httpx"
+
+	"github.com/charmingruby/gliscor/internal/ledger/model"
+	"github.com/charmingruby/gliscor/internal/shared/customerr"
+)
+
+type PostTransactionV1Request struct {
+	Type                 string `json:"type"                         validate:"required,oneof=transfer"`
+	SourceAccountID      string `json:"source_account_id"            validate:"required,max=128"`
+	DestinationAccountID string `json:"destination_account_id"       validate:"required,max=128"`
+	Asset                string `json:"asset"                        validate:"required,max=16"`
+	BusinessReference    string `json:"business_reference,omitempty" validate:"max=128"`
+	AmountMinor          int64  `json:"amount_minor"                 validate:"gt=0"`
+}
+
+func (e *Endpoint) PostTransactionV1(w http.ResponseWriter, r *http.Request) {
+	body, err := httpx.ParseRequest[PostTransactionV1Request](w, r)
+	if err != nil {
+		return
+	}
+
+	outcome, err := e.uc.Post(r.Context(), model.Request{
+		TenantID: r.Header.Get("X-Tenant-ID"),
+		ClientID: r.Header.Get("X-Client-ID"),
+		Key:      r.Header.Get("Idempotency-Key"),
+		Command: model.Command{
+			Type:                 model.CommandType(body.Type),
+			SourceAccountID:      body.SourceAccountID,
+			DestinationAccountID: body.DestinationAccountID,
+			Asset:                body.Asset,
+			BusinessReference:    body.BusinessReference,
+			AmountMinor:          body.AmountMinor,
+		},
+	})
+	if err != nil {
+		customerr.HandleHTTPErr(w, r, err)
+		return
+	}
+
+	httpx.WriteCreatedResponse(w, outcome)
+}

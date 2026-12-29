@@ -1,6 +1,7 @@
 package customerr
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -26,6 +27,13 @@ func HandleHTTPErr(w http.ResponseWriter, r *http.Request, err error) {
 			"original_error", httpErr.OriginalError.Error(),
 		)
 
+		if cerr.Code != "" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(httpErr.Status)
+			_ = json.NewEncoder(w).Encode(map[string]string{"code": cerr.Code})
+			return
+		}
+
 		httpx.WriteErrorResponse(w, httpErr.Status, httpx.ErrorResponse{
 			Message: httpErr.Message,
 		})
@@ -49,6 +57,12 @@ func mapToHTTP(err Error) HTTPError {
 	}
 
 	switch err.Type {
+	case TypeBadRequest:
+		httpErr.Status = http.StatusBadRequest
+		return httpErr
+	case TypeUnavailable:
+		httpErr.Status = http.StatusServiceUnavailable
+		return httpErr
 	case TypeNotFound:
 		httpErr.Status = http.StatusNotFound
 		return httpErr

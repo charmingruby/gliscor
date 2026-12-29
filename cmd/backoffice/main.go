@@ -45,7 +45,9 @@ func run() error {
 	}()
 
 	server, router := httpx.NewServer(cfg.Port)
-	backoffice.RegisterReadiness(router, db)
+	if err := backoffice.RegisterReadiness(router, db); err != nil {
+		return fmt.Errorf("register backoffice readiness: %w", err)
+	}
 
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
