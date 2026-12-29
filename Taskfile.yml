@@ -7,15 +7,6 @@ tasks:
     desc: Start the local infrastructure
     cmd: docker compose up -d
 
-  replica:init:
-    desc: Initialize a new local PostgreSQL standby volume
-    cmds:
-      - >-
-        docker compose run --rm --no-deps --entrypoint pg_basebackup ledger-read-db
-        -D /var/lib/postgresql/data/standby -R --checkpoint=fast
-        -d 'host=ledger-db user=postgres password=postgres'
-      - docker compose up -d ledger-read-db
-
   mig:up:
     desc: Apply PostgreSQL migrations from the host
     requires:

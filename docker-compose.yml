@@ -16,10 +16,16 @@ services:
   ledger-read-db:
     image: postgres:17-bookworm
     depends_on: [ledger-db]
+    restart: "on-failure:10"
     user: postgres
     environment:
       PGDATA: /var/lib/postgresql/data/standby
-    entrypoint: [postgres]
+    entrypoint: [bash, -ec]
+    command:
+      - |
+        test -s "$$PGDATA/PG_VERSION" || pg_basebackup -D "$$PGDATA" -R --checkpoint=fast \
+          -d 'host=ledger-db user=postgres password=postgres'
+        exec postgres
     ports:
       - "127.0.0.1:55433:5432"
     volumes:
