@@ -6,20 +6,13 @@ The migrations are ordered as accounts (001), transactions (002), posting (003),
 
 The accounts migration inserts local fixtures for tenant `demo`: `demo-alice` has 10000 minor units, `demo-bob` has zero, and `demo-opening` has -10000. These fixture balances have no opening journal entries.
 
-```sh
-curl -i http://localhost:8000/transactions \
-  -H 'Content-Type: application/json' \
-  -H 'X-Tenant-ID: demo' \
-  -H 'X-Client-ID: example' \
-  -H 'Idempotency-Key: transfer-1' \
-  -d '{"type":"transfer","source_account_id":"demo-alice","destination_account_id":"demo-bob","asset":"BRL","amount_minor":3500}'
-```
-
-Run the HTTP checks after starting the services:
+The [Hurl request](../api/ledger/post-transaction-v1.hurl) documents the posting operation with its local URL and headers defined internally. After starting the services, execute the call directly:
 
 ```sh
-hurl --test api/transactions/*.hurl
+hurl api/ledger/post-transaction-v1.hurl
 ```
+
+Edit its variables and payload for the intended transaction. This call persists financial postings; it does not run a test scenario.
 
 Retry a transient or uncertain result with the same idempotency key and command. A definitive refusal is recorded and replayed. Reusing the key with different command data returns 409. The tenant and client headers scope the request within the lab.
 
