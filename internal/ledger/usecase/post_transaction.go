@@ -15,12 +15,12 @@ import (
 )
 
 func (u *Usecase) PostTransaction(ctx context.Context, request model.Request) (model.Outcome, error) {
-	canonical, err := json.Marshal(request.Command)
+	commandJSON, err := json.Marshal(request.Command)
 	if err != nil {
 		return model.Outcome{}, customerr.Internal("encode posting command", err)
 	}
 
-	hash := sha256.Sum256(canonical)
+	hash := sha256.Sum256(commandJSON)
 	claimID, transactionID := core.NewID(), core.NewID()
 	debitID, creditID := core.NewID(), core.NewID()
 
@@ -116,18 +116,22 @@ func (u *Usecase) createTransaction(
 	if err := tx.Transactions.Create(ctx, request, outcome); err != nil {
 		return model.Outcome{}, err
 	}
+
 	if err := tx.Postings.Create(
 		ctx, debitID, transactionID, request.TenantID, source, -command.AmountMinor,
 	); err != nil {
 		return model.Outcome{}, err
 	}
+
 	if err := tx.Accounts.UpdateBalance(ctx, source, -command.AmountMinor); err != nil {
 		return model.Outcome{}, err
 	}
+
 	if err := tx.Postings.Create(
 		ctx, creditID, transactionID, request.TenantID, destination, command.AmountMinor,
 	); err != nil {
 		return model.Outcome{}, err
 	}
+
 	return outcome, tx.Accounts.UpdateBalance(ctx, destination, command.AmountMinor)
 }
