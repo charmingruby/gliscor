@@ -14,7 +14,6 @@ type PostingRepository struct {
 }
 
 const (
-	createAccount     = "createAccount"
 	claimKey          = "claimKey"
 	readOutcome       = "readOutcome"
 	finishKey         = "finishKey"
@@ -26,8 +25,6 @@ const (
 
 func NewPostingRepository(db postgrex.Querier) (*PostingRepository, error) {
 	stmts, err := postgrex.Prepare(db, map[string]string{
-		createAccount: `INSERT INTO accounts (id, tenant_id, asset, opening_counterparty)
- VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO NOTHING`,
 		claimKey: `WITH claim AS (INSERT INTO idempotency
 		(id, tenant_id, client_id, idempotency_key, request_hash, outcome_type, outcome_payload)
 		VALUES ($1, $2, $3, $4, $5, 'declined', '{}')
@@ -143,8 +140,4 @@ func (r *PostingRepository) Record(
 		return err
 	}
 	return r.insertPosting(ctx, creditID, outcome.TransactionID, req.TenantID, destination, req.Command.AmountMinor)
-}
-
-func (r *PostingRepository) CreateAccount(ctx context.Context, tenant string, account model.Account) error {
-	return postgrex.Exec(ctx, r.statements, createAccount, account.ID, tenant, account.Asset, account.Counterparty)
 }
