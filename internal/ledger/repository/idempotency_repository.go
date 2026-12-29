@@ -2,7 +2,9 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 
 	"github.com/charmingruby/erebor/store/postgrex"
 
@@ -20,10 +22,11 @@ const (
 )
 
 var idempotencyQueries = map[string]string{
-	claimKey: `WITH claim AS (INSERT INTO idempotency
+	claimKey: `INSERT INTO idempotency
 		(id, tenant_id, client_id, idempotency_key, request_hash, outcome_type, outcome_payload)
 		VALUES ($1, $2, $3, $4, $5, 'declined', '{}')
-		ON CONFLICT (tenant_id, client_id, idempotency_key) DO NOTHING RETURNING 1) SELECT EXISTS (SELECT FROM claim)`,
+		ON CONFLICT (tenant_id, client_id, idempotency_key) DO NOTHING
+		RETURNING true`,
 	readOutcome: `SELECT request_hash, outcome_payload FROM idempotency
 		WHERE tenant_id=$1 AND client_id=$2 AND idempotency_key=$3`,
 	finishKey: `UPDATE idempotency SET outcome_type=$2, outcome_payload=$3 WHERE id=$1`,
@@ -38,7 +41,13 @@ func NewIdempotencyRepository(db postgrex.Querier) (*IdempotencyRepository, erro
 }
 
 func (r *IdempotencyRepository) Claim(ctx context.Context, req model.Request, id string, hash []byte) (bool, error) {
-	return postgrex.ExecReturning[bool](ctx, r.statements, claimKey, id, req.TenantID, req.ClientID, req.Key, hash)
+	claimed, err := postgrex.ExecReturning[bool](
+		ctx, r.statements, claimKey, id, req.TenantID, req.ClientID, req.Key, hash,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return claimed, err
 }
 
 type storedOutcome struct {
