@@ -24,7 +24,7 @@ func (e *Endpoint) PostTransactionV1(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	outcome, err := e.uc.Post(r.Context(), model.Request{
+	outcome, err := e.uc.PostTransaction(r.Context(), model.Request{
 		TenantID: r.Header.Get("X-Tenant-ID"),
 		ClientID: r.Header.Get("X-Client-ID"),
 		Key:      r.Header.Get("Idempotency-Key"),

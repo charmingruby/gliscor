@@ -12,10 +12,12 @@ type ReplicaRepository struct {
 	stmts *postgrex.Statements
 }
 
+var replicaQueries = map[string]string{
+	readRecovery: "SELECT pg_is_in_recovery() AS in_recovery",
+}
+
 func NewReplicaRepository(db postgrex.Querier) (*ReplicaRepository, error) {
-	stmts, err := postgrex.Prepare(db, map[string]string{
-		readRecovery: "SELECT pg_is_in_recovery() AS in_recovery",
-	})
+	stmts, err := postgrex.Prepare(db, replicaQueries)
 	if err != nil {
 		return nil, err
 	}
