@@ -21,7 +21,7 @@ type postingIDs struct {
 }
 
 func (u *Usecase) Post(ctx context.Context, req model.Request) (model.Outcome, error) {
-	canonical, err := json.Marshal(canonicalCommand(req.Command))
+	canonical, err := json.Marshal(req.Command)
 	if err != nil {
 		return model.Outcome{}, customerr.Internal("encode posting command", err)
 	}
@@ -164,14 +164,4 @@ func record(
 	}
 
 	return outcome, nil
-}
-
-// Keep the canonical keys and order stable for already persisted hashes.
-type canonicalCommand struct {
-	Type                 string `json:"type"`
-	SourceAccountID      string `json:"source_account_id"`
-	DestinationAccountID string `json:"destination_account_id"`
-	Asset                string `json:"asset"`
-	BusinessReference    string `json:"business_reference,omitempty"`
-	AmountMinor          int64  `json:"amount_minor"`
 }

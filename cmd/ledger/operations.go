@@ -7,7 +7,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/jmoiron/sqlx"
 
@@ -46,17 +45,8 @@ func operation(ctx context.Context, db *sqlx.DB, args []string) error {
 		if err != nil {
 			return err
 		}
-		return json.NewEncoder(os.Stdout).Encode(openingResponse{
-			TransactionID: outcome.TransactionID, CommittedAt: outcome.CommittedAt,
-			AccountVersions: outcome.AccountVersions,
-		})
+		return json.NewEncoder(os.Stdout).Encode(outcome)
 	}
 
 	return errors.New("usage: ledger verify | ledger open TENANT KEY COUNTERPARTY ACCOUNT ASSET AMOUNT")
-}
-
-type openingResponse struct {
-	CommittedAt     *time.Time       `json:"committed_at"`
-	AccountVersions map[string]int64 `json:"account_versions"`
-	TransactionID   string           `json:"transaction_id"`
 }

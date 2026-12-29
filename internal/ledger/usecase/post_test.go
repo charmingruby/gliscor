@@ -2,6 +2,7 @@ package usecase_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"sync"
 	"testing"
 
@@ -31,6 +32,16 @@ func TestPosting(t *testing.T) {
 	opened, err := uc.Post(ctx, req)
 	require.NoError(t, err)
 	require.NotEmpty(t, opened.TransactionID)
+
+	// The previously stored key uses the same canonical field names and order.
+	canonical := `{"type":"opening","source_account_id":"opening","destination_account_id":"source","asset":"BRL","amount_minor":100}`
+	expectedHash := sha256.Sum256([]byte(canonical))
+	var storedHash []byte
+	require.NoError(
+		t,
+		db.GetContext(ctx, &storedHash, "SELECT request_hash FROM idempotency WHERE idempotency_key='open'"),
+	)
+	require.Equal(t, expectedHash[:], storedHash)
 
 	req.Command = model.Command{Type: model.Transfer, SourceAccountID: "source",
 		DestinationAccountID: "destination", Asset: "BRL", AmountMinor: 80}

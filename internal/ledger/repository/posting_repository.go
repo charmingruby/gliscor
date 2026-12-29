@@ -3,7 +3,6 @@ package repository
 import (
 	"context"
 	"encoding/json"
-	"time"
 
 	"github.com/charmingruby/erebor/store/postgrex"
 
@@ -86,29 +85,22 @@ type Replay struct {
 	Hash    []byte
 }
 
-type outcomePayload struct {
-	TransactionID   string           `json:"transaction_id,omitempty"`
-	CommittedAt     *time.Time       `json:"committed_at,omitempty"`
-	AccountVersions map[string]int64 `json:"account_versions,omitempty"`
-	Code            string           `json:"code,omitempty"`
-}
-
 func (r *PostingRepository) Replay(ctx context.Context, req model.Request) (*Replay, error) {
 	row, err := postgrex.One[storedOutcome](ctx, r.statements, readOutcome, req.TenantID, req.ClientID, req.Key)
 	if err != nil || row == nil {
 		return nil, err
 	}
 
-	var payload outcomePayload
+	var payload model.Outcome
 	if err := json.Unmarshal(row.Payload, &payload); err != nil {
 		return nil, err
 	}
 
-	return &Replay{Hash: row.Hash, Outcome: model.Outcome(payload)}, nil
+	return &Replay{Hash: row.Hash, Outcome: payload}, nil
 }
 
 func (r *PostingRepository) Finish(ctx context.Context, id string, outcome model.Outcome) error {
-	payload, err := json.Marshal(outcomePayload(outcome))
+	payload, err := json.Marshal(outcome)
 	if err != nil {
 		return err
 	}
@@ -121,20 +113,12 @@ func (r *PostingRepository) Finish(ctx context.Context, id string, outcome model
 	return postgrex.Exec(ctx, r.statements, finishKey, id, kind, string(payload))
 }
 
-type accountRow struct {
-	ID           string `db:"id"`
-	Asset        string `db:"asset"`
-	Balance      int64  `db:"available_balance_minor"`
-	Sequence     int64  `db:"last_seq"`
-	Counterparty bool   `db:"opening_counterparty"`
-}
-
 func (r *PostingRepository) LockAccounts(
 	ctx context.Context,
 	tenant string,
 	cmd model.Command,
 ) ([]model.Account, error) {
-	rows, err := postgrex.Many[accountRow](
+	return postgrex.Many[model.Account](
 		ctx,
 		r.statements,
 		lockAccounts,
@@ -142,15 +126,6 @@ func (r *PostingRepository) LockAccounts(
 		cmd.SourceAccountID,
 		cmd.DestinationAccountID,
 	)
-	if err != nil {
-		return nil, err
-	}
-
-	accounts := make([]model.Account, 0, len(rows))
-	for _, row := range rows {
-		accounts = append(accounts, model.Account(row))
-	}
-	return accounts, nil
 }
 
 func (r *PostingRepository) InsertTransaction(ctx context.Context, req model.Request, outcome model.Outcome) error {
