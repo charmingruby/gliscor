@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"fmt"
@@ -9,7 +9,7 @@ import (
 	"github.com/charmingruby/gliscor/config"
 )
 
-func seedCmd() *cobra.Command {
+func SeedCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "seed RUN_ID",
 		Short: "Provision and fund the local API test accounts",

@@ -8,6 +8,8 @@ import (
 	"syscall"
 
 	"github.com/spf13/cobra"
+
+	"github.com/charmingruby/gliscor/internal/cli"
 )
 
 func main() {
@@ -26,7 +28,7 @@ func run() error {
 		SilenceUsage: true, SilenceErrors: true,
 	}
 
-	command.AddCommand(openLedgerCmd(), seedCmd())
+	command.AddCommand(cli.OpenLedgerCmd(), cli.SeedCmd())
 
 	return command.ExecuteContext(ctx)
 }

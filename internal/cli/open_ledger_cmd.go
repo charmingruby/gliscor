@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"encoding/json"
@@ -14,7 +14,7 @@ import (
 	"github.com/charmingruby/gliscor/internal/ledger/usecase"
 )
 
-func openLedgerCmd() *cobra.Command {
+func OpenLedgerCmd() *cobra.Command {
 	var key, asset, counterparty string
 	command := &cobra.Command{
 		Use:   "open TENANT ACCOUNT AMOUNT",
@@ -27,6 +27,7 @@ func openLedgerCmd() *cobra.Command {
 	command.Flags().StringVarP(&key, "key", "k", "", "Idempotency key (required)")
 	command.Flags().StringVar(&asset, "asset", "BRL", "Account asset")
 	command.Flags().StringVar(&counterparty, "counterparty", "", "Counterparty account (default TENANT-opening)")
+
 	return command
 }
 
