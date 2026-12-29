@@ -4,26 +4,17 @@ Start the local infrastructure with `task compose`, apply the Ledger migrations 
 
 Each financial table has its own migration. If you applied the earlier combined migration 004, running the current migrations advances the version without recreating those tables or resetting their data.
 
-For a local example, provision accounts at zero on the primary.
-
-```sql
-INSERT INTO accounts (id, tenant_id, asset, opening_counterparty)
-VALUES ('opening', 'demo', 'BRL', true),
-       ('alice', 'demo', 'BRL', false),
-       ('bob', 'demo', 'BRL', false);
-```
-
-Open Alice's balance from the Ledger support CLI before sending a transfer.
+Provision and fund the sample accounts with the support CLI.
 
 ```sh
-task ledger:open TENANT=demo KEY=seed-alice COUNTERPARTY=opening ACCOUNT=alice ASSET=BRL AMOUNT=10000
+task api:seed RUN_ID=demo
 
 curl -i http://localhost:8000/transactions \
   -H 'Content-Type: application/json' \
-  -H 'X-Tenant-ID: demo' \
+  -H 'X-Tenant-ID: hurl-demo' \
   -H 'X-Client-ID: example' \
   -H 'Idempotency-Key: transfer-1' \
-  -d '{"type":"transfer","source_account_id":"alice","destination_account_id":"bob","asset":"BRL","amount_minor":3500}'
+  -d '{"type":"transfer","source_account_id":"hurl-demo-alice","destination_account_id":"hurl-demo-bob","asset":"BRL","amount_minor":3500}'
 ```
 
 The `open` operation runs through the Cobra command in `cmd/cli`. `task ledger:open` loads the same local database configuration as the HTTP service.

@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"github.com/charmingruby/erebor/store/postgrex"
+	"github.com/jmoiron/sqlx"
 	"github.com/spf13/cobra"
 
 	"github.com/charmingruby/gliscor/config"
@@ -36,11 +37,19 @@ func run() error {
 		Use: "cli", Short: "Gliscor support operations",
 		SilenceUsage: true, SilenceErrors: true,
 	}
+
 	command.AddCommand(&cobra.Command{
 		Use:   "open TENANT KEY COUNTERPARTY ACCOUNT ASSET AMOUNT",
 		Short: "Post an opening balance in minor units",
 		Args:  cobra.ExactArgs(6),
 		RunE:  open,
+	})
+
+	command.AddCommand(&cobra.Command{
+		Use:   "seed RUN_ID",
+		Short: "Provision and fund the local API test accounts",
+		Args:  cobra.ExactArgs(1),
+		RunE:  seed,
 	})
 
 	return command.ExecuteContext(ctx)
@@ -52,15 +61,10 @@ func open(command *cobra.Command, args []string) error {
 		return errors.New("amount must be a positive integer")
 	}
 
-	cfg, err := config.LoadLedger()
-	if err != nil {
-		return fmt.Errorf("load Ledger configuration: %w", err)
-	}
-
 	ctx := command.Context()
-	db, err := postgrex.Connect(ctx, cfg.DatabaseURL)
+	db, err := connect(ctx)
 	if err != nil {
-		return fmt.Errorf("connect to Ledger database: %w", err)
+		return err
 	}
 	defer func() { _ = db.Close() }()
 
@@ -74,5 +78,19 @@ func open(command *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+
 	return json.NewEncoder(command.OutOrStdout()).Encode(outcome)
+}
+
+func connect(ctx context.Context) (*sqlx.DB, error) {
+	cfg, err := config.LoadLedger()
+	if err != nil {
+		return nil, fmt.Errorf("load Ledger configuration: %w", err)
+	}
+
+	db, err := postgrex.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("connect to Ledger database: %w", err)
+	}
+	return db, nil
 }

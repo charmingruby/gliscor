@@ -35,6 +35,15 @@ tasks:
       OPEN_AMOUNT: "{{.AMOUNT}}"
     cmd: go run ../cli open "$OPEN_TENANT" "$OPEN_KEY" "$OPEN_COUNTERPARTY" "$OPEN_ACCOUNT" "$OPEN_ASSET" "$OPEN_AMOUNT"
 
+  api:seed:
+    desc: Prepare local accounts for the Hurl scenarios
+    dir: cmd/ledger
+    requires:
+      vars: [RUN_ID]
+    env:
+      API_RUN_ID: "{{.RUN_ID}}"
+    cmd: go run ../cli seed "$API_RUN_ID"
+
   projector:
     desc: Run Projector on the host
     dir: cmd/projector
