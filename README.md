@@ -19,6 +19,14 @@ task ledger
 
 Run `task backoffice`, `task projector`, and `task query` in separate terminals.
 
+## API
+
+Install Hurl and run the [posting request](api/ledger/post-transaction-v1.hurl) after starting the Ledger and Kong. Edit the variables and payload inside the file as needed.
+
+```sh
+hurl api/ledger/post-transaction-v1.hurl
+```
+
 ## Docs
 
 - [Local topology and phase 1B decisions](docs/phase-1a.md)
