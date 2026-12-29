@@ -3,7 +3,7 @@ module github.com/charmingruby/gliscor
 go 1.27.0
 
 require (
-	github.com/charmingruby/erebor v0.1.0
+	github.com/charmingruby/erebor v0.1.1
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/jmoiron/sqlx v1.4.0
 	go.mongodb.org/mongo-driver/v2 v2.11.0
