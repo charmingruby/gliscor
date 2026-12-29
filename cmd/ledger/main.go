@@ -15,7 +15,6 @@ import (
 
 	"github.com/charmingruby/gliscor/config"
 	"github.com/charmingruby/gliscor/internal/ledger"
-	"github.com/charmingruby/gliscor/internal/ticket"
 )
 
 const shutdownTimeout = 30 * time.Second
@@ -57,11 +56,6 @@ func run() error {
 
 	srv, router := httpx.NewServer(cfg.Port)
 	ledger.New(router, db)
-
-	if err := ticket.New(router, db); err != nil {
-		log.Error("ticket: module error", "error", err)
-		return err
-	}
 
 	shutdownErrCh := make(chan error, 1)
 	go shutdown(ctx, log, shutdownErrCh, srv)

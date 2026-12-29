@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS idempotency (
+CREATE TABLE idempotency (
     id varchar PRIMARY KEY,
     tenant_id varchar NOT NULL,
     client_id varchar NOT NULL,

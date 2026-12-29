@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS posting (
+CREATE TABLE posting (
     id varchar PRIMARY KEY,
     tenant_id varchar NOT NULL,
     account_id varchar NOT NULL,
@@ -11,4 +11,4 @@ CREATE TABLE IF NOT EXISTS posting (
     FOREIGN KEY (tenant_id, transaction_id) REFERENCES transactions (tenant_id, id)
 );
 
-CREATE INDEX IF NOT EXISTS posting_transaction_idx ON posting (tenant_id, transaction_id);
+CREATE INDEX posting_transaction_idx ON posting (tenant_id, transaction_id);

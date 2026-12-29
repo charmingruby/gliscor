@@ -2,9 +2,9 @@
 
 Start the local infrastructure with `task compose`, apply the Ledger migrations on port 55432, and run `task ledger`. Kong's local proxy is on port 8000.
 
-Each financial table has its own migration. If you applied the earlier combined migration 004, running the current migrations advances the version without recreating those tables or resetting their data.
+The migrations are ordered as accounts (001), transactions (002), posting (003), and idempotency (004). They describe a fresh lab database. Existing databases with the previous migration history need to be recreated or migrated separately before applying this sequence.
 
-The accounts migration inserts local fixtures for tenant `demo`: `demo-alice` has 10000 minor units, `demo-bob` has zero, and `demo-opening` has -10000. These fixture balances have no opening journal entries. Existing databases that already applied migration 004 retain their existing data.
+The accounts migration inserts local fixtures for tenant `demo`: `demo-alice` has 10000 minor units, `demo-bob` has zero, and `demo-opening` has -10000. These fixture balances have no opening journal entries.
 
 ```sh
 curl -i http://localhost:8000/transactions \

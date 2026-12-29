@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS transactions (
+CREATE TABLE transactions (
     id varchar PRIMARY KEY,
     tenant_id varchar NOT NULL,
     type varchar NOT NULL CHECK (type IN ('transfer', 'opening')),
