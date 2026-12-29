@@ -36,7 +36,8 @@ func NewTransactionManager(db *sqlx.DB) *TransactionManager {
 func (m *TransactionManager) Transact(ctx context.Context, fn func(Transaction) error) error {
 	for attempt := 0; ; attempt++ {
 		err := m.transact(ctx, fn)
-		if !isSerializationFailure(err) || attempt == 3 {
+		state, ok := errors.AsType[sqlStateError](err)
+		if !ok || state.SQLState() != "40001" || attempt == 3 {
 			return err
 		}
 
@@ -87,9 +88,4 @@ func (m *TransactionManager) transact(ctx context.Context, fn func(Transaction) 
 		}
 	}
 	return err
-}
-
-func isSerializationFailure(err error) bool {
-	state, ok := errors.AsType[sqlStateError](err)
-	return ok && state.SQLState() == "40001"
 }
