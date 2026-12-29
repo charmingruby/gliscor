@@ -1,6 +1,6 @@
 # Gliscor
 
-A double-entry ledger with independent Ledger and Projector services built on Lab.
+A double-entry ledger with Ledger, Backoffice, Projector, and Query processes built on Lab.
 
 ## Getting Started
 
@@ -8,13 +8,18 @@ Install Go, Task, Docker Compose, and [golang-migrate](https://github.com/golang
 
 ```sh
 task compose
+```
+
+Once PostgreSQL is accepting connections, run these commands.
+
+```sh
 task mig:up DB_NAME=ledger DB_PORT=55432
 task ledger
 ```
 
-Run `task projector` in another terminal.
+Run `task backoffice`, `task projector`, and `task query` in separate terminals.
 
 ## Docs
 
-- [Phase 0 operations guide](docs/phase-0.md)
+- [Local topology and phase 1B decisions](docs/phase-1a.md)
 - [Lab documentation](https://github.com/charmingruby/qwer/blob/main/docs/lab/README.md)

@@ -1,0 +1,5 @@
+[build]
+  bin = "./tmp/backoffice"
+  cmd = "go build -o ./tmp/backoffice ./cmd/backoffice"
+  full_bin = "cd cmd/backoffice && exec ../../tmp/backoffice"
+  log = "backoffice-build-errors.log"
