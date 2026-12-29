@@ -55,7 +55,7 @@ func open(command *cobra.Command, args []string, key, asset, counterparty string
 	defer func() { _ = db.Close() }()
 
 	outcome, err := usecase.New(repository.NewTransactionManager(db)).Post(ctx, model.Request{
-		TenantID: tenant, ClientID: "ledger-opening", Key: key,
+		TenantID: tenant, ClientID: "cli", Key: key,
 		Command: model.Command{
 			Type: model.Opening, SourceAccountID: counterparty, DestinationAccountID: account,
 			Asset: asset, AmountMinor: amount,
