@@ -1,8 +1,10 @@
-POST http://localhost:8000/transactions
+POST {{kong_url}}/transactions
 Content-Type: application/json
 X-Tenant-ID: demo
 X-Client-ID: hurl
 Idempotency-Key: unknown-account
+[Options]
+variable: kong_url=http://localhost:8000
 {
   "type": "transfer",
   "source_account_id": "demo-alice",
