@@ -17,7 +17,7 @@ task mig:up DB_NAME=ledger DB_PORT=55432
 task ledger
 ```
 
-Run `task backoffice`, `task projector`, and `task query` in separate terminals.
+If the standby volume is new, run `task replica:init` once the primary accepts connections. Then run `task backoffice`, `task projector`, and `task query` in separate terminals.
 
 ## Docs
 

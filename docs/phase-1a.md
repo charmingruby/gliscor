@@ -13,7 +13,7 @@ Ledger and Backoffice each load `DATABASE_URL` from their own command environmen
 
 Ledger and Query check their database on `/readyz`. Projector is a worker and reports a successful MongoDB connection in its startup log.
 
-The standby takes its initial base backup from `ledger-db` into its own volume and then streams WAL asynchronously. Apply migrations to the primary. Start Backoffice once the standby is accepting connections. Backoffice uses the existing PostgreSQL credentials and `postgrex.Connect`, as Ledger does. Keep `target_session_attrs=standby` in your Backoffice `DATABASE_URL` when overriding its default. The Backoffice readiness probe checks recovery on each request.
+On a new standby volume, run `task replica:init` once the primary accepts connections. The task copies the primary into the standby volume and starts the replica. Subsequent Compose starts reuse that volume. Apply migrations to the primary. Start Backoffice once the standby is accepting connections. Backoffice uses the existing PostgreSQL credentials and `postgrex.Connect`, as Ledger does. Keep `target_session_attrs=standby` in your Backoffice `DATABASE_URL` when overriding its default. The Backoffice readiness probe checks recovery on each request.
 
 If your lab database applied migration 3 from the [earlier PR revision](https://github.com/charmingruby/gliscor/tree/41425f4/db/ledger/migration), run `migrate down 1` with that revision's migration path and your Ledger database URL before using the current migration files.
 
