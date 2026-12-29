@@ -4,7 +4,7 @@ Start the local infrastructure with `task compose`, apply the Ledger migrations 
 
 Each financial table has its own migration. If you applied the earlier combined migration 004, running the current migrations advances the version without recreating those tables or resetting their data.
 
-Provision the sample accounts and their opening entries with the support CLI. The seed writes fixtures directly and reusing a run ID leaves existing balances in place.
+Provision the sample accounts with the support CLI. The seed inserts Alice with 10000 minor units, the counterparty with -10000, and Bob with zero. These fixture balances have no opening journal entries. Reusing a run ID leaves existing accounts in place.
 
 ```sh
 task cli -- seed demo

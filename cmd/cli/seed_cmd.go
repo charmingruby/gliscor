@@ -6,7 +6,6 @@ import (
 	"regexp"
 
 	"github.com/charmingruby/erebor/store/postgrex"
-	"github.com/jmoiron/sqlx"
 	"github.com/spf13/cobra"
 
 	"github.com/charmingruby/gliscor/config"
@@ -42,46 +41,17 @@ func seed(command *cobra.Command, args []string) error {
 	defer func() { _ = db.Close() }()
 
 	tenant := "hurl-" + runID
-	err = postgrex.RunInTx(ctx, db, func(tx *sqlx.Tx) error {
-		_, err := tx.ExecContext(ctx, `
-			INSERT INTO accounts (id, tenant_id, asset, opening_counterparty)
-			VALUES ($1 || '-opening', $1, 'BRL', true),
-			       ($1 || '-alice', $1, 'BRL', false),
-			       ($1 || '-bob', $1, 'BRL', false)
-			ON CONFLICT (id) DO NOTHING`, tenant)
-		if err != nil {
-			return fmt.Errorf("insert fixture accounts: %w", err)
-		}
-
-		// A nonzero sequence means this fixture was already funded.
-		_, err = tx.ExecContext(ctx, `
-			WITH funded AS (
-				UPDATE accounts SET posted_balance_minor = 10000, available_balance_minor = 10000, last_seq = 1
-				WHERE id = $1 || '-alice' AND last_seq = 0
-				RETURNING id
-			), debited AS (
-				UPDATE accounts SET posted_balance_minor = posted_balance_minor - 10000,
-				                    available_balance_minor = available_balance_minor - 10000, last_seq = last_seq + 1
-				WHERE id = $1 || '-opening' AND EXISTS (SELECT 1 FROM funded)
-				RETURNING last_seq
-			), opening AS (
-				INSERT INTO transactions (id, tenant_id, type, committed_at)
-				SELECT $1 || '-seed', $1, 'opening', now() FROM debited
-				RETURNING id
-			)
-			INSERT INTO posting (id, tenant_id, account_id, account_seq, transaction_id, asset, amount_minor)
-			SELECT $1 || entry.suffix, $1, $1 || entry.account,
-			       CASE WHEN entry.amount < 0 THEN debited.last_seq ELSE 1 END, opening.id, 'BRL', entry.amount
-			FROM opening CROSS JOIN debited CROSS JOIN (
-				VALUES ('-seed-debit', '-opening', -10000), ('-seed-credit', '-alice', 10000)
-			) AS entry(suffix, account, amount)`, tenant)
-		if err != nil {
-			return fmt.Errorf("insert fixture balance and postings: %w", err)
-		}
-		return nil
-	})
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO accounts (
+			id, tenant_id, asset, opening_counterparty,
+			posted_balance_minor, available_balance_minor
+		)
+		VALUES ($1 || '-opening', $1, 'BRL', true, -10000, -10000),
+		       ($1 || '-alice', $1, 'BRL', false, 10000, 10000),
+		       ($1 || '-bob', $1, 'BRL', false, 0, 0)
+		ON CONFLICT (id) DO NOTHING`, tenant)
 	if err != nil {
-		return err
+		return fmt.Errorf("insert test accounts: %w", err)
 	}
 
 	_, err = fmt.Fprintln(command.OutOrStdout(), tenant)
