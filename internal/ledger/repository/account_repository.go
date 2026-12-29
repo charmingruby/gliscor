@@ -17,14 +17,16 @@ const (
 	updateBalance = "updateBalance"
 )
 
-func NewAccountRepository(db postgrex.Querier) (*AccountRepository, error) {
-	statements, err := postgrex.Prepare(db, map[string]string{
-		lockAccounts: `SELECT id, asset, available_balance_minor, last_seq, opening_counterparty
+var accountQueries = map[string]string{
+	lockAccounts: `SELECT id, asset, available_balance_minor, last_seq, opening_counterparty
 		FROM accounts WHERE tenant_id=$1 AND (id=$2 OR id=$3)
 		ORDER BY id FOR UPDATE`,
-		updateBalance: `UPDATE accounts
+	updateBalance: `UPDATE accounts
 		SET posted_balance_minor=$2, available_balance_minor=$2, last_seq=$3 WHERE id=$1`,
-	})
+}
+
+func NewAccountRepository(db postgrex.Querier) (*AccountRepository, error) {
+	statements, err := postgrex.Prepare(db, accountQueries)
 	if err != nil {
 		return nil, err
 	}

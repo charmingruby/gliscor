@@ -19,16 +19,18 @@ const (
 	finishKey   = "finishKey"
 )
 
-func NewIdempotencyRepository(db postgrex.Querier) (*IdempotencyRepository, error) {
-	statements, err := postgrex.Prepare(db, map[string]string{
-		claimKey: `WITH claim AS (INSERT INTO idempotency
+var idempotencyQueries = map[string]string{
+	claimKey: `WITH claim AS (INSERT INTO idempotency
 		(id, tenant_id, client_id, idempotency_key, request_hash, outcome_type, outcome_payload)
 		VALUES ($1, $2, $3, $4, $5, 'declined', '{}')
 		ON CONFLICT (tenant_id, client_id, idempotency_key) DO NOTHING RETURNING 1) SELECT EXISTS (SELECT FROM claim)`,
-		readOutcome: `SELECT request_hash, outcome_payload FROM idempotency
+	readOutcome: `SELECT request_hash, outcome_payload FROM idempotency
 		WHERE tenant_id=$1 AND client_id=$2 AND idempotency_key=$3`,
-		finishKey: `UPDATE idempotency SET outcome_type=$2, outcome_payload=$3 WHERE id=$1`,
-	})
+	finishKey: `UPDATE idempotency SET outcome_type=$2, outcome_payload=$3 WHERE id=$1`,
+}
+
+func NewIdempotencyRepository(db postgrex.Querier) (*IdempotencyRepository, error) {
+	statements, err := postgrex.Prepare(db, idempotencyQueries)
 	if err != nil {
 		return nil, err
 	}

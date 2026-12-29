@@ -16,12 +16,14 @@ const (
 	insertPosting = "insertPosting"
 )
 
-func NewPostingRepository(db postgrex.Querier) (*PostingRepository, error) {
-	statements, err := postgrex.Prepare(db, map[string]string{
-		insertPosting: `INSERT INTO posting
+var postingQueries = map[string]string{
+	insertPosting: `INSERT INTO posting
 		(id,tenant_id,account_id,account_seq,transaction_id,asset,amount_minor)
 		VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-	})
+}
+
+func NewPostingRepository(db postgrex.Querier) (*PostingRepository, error) {
+	statements, err := postgrex.Prepare(db, postingQueries)
 	if err != nil {
 		return nil, err
 	}

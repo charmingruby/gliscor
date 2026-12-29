@@ -16,11 +16,13 @@ const (
 	insertTransaction = "insertTransaction"
 )
 
-func NewTransactionRepository(db postgrex.Querier) (*TransactionRepository, error) {
-	statements, err := postgrex.Prepare(db, map[string]string{
-		insertTransaction: `INSERT INTO transactions (id, tenant_id, type, business_reference, committed_at)
+var transactionQueries = map[string]string{
+	insertTransaction: `INSERT INTO transactions (id, tenant_id, type, business_reference, committed_at)
 		VALUES ($1,$2,$3,NULLIF($4,''),$5)`,
-	})
+}
+
+func NewTransactionRepository(db postgrex.Querier) (*TransactionRepository, error) {
+	statements, err := postgrex.Prepare(db, transactionQueries)
 	if err != nil {
 		return nil, err
 	}
