@@ -21,6 +21,25 @@ tasks:
     dir: cmd/ledger
     cmd: go run .
 
+  ledger:open:
+    desc: Post an opening balance from the Ledger counterparty
+    dir: cmd/ledger
+    requires:
+      vars: [TENANT, KEY, COUNTERPARTY, ACCOUNT, ASSET, AMOUNT]
+    env:
+      OPEN_TENANT: "{{.TENANT}}"
+      OPEN_KEY: "{{.KEY}}"
+      OPEN_COUNTERPARTY: "{{.COUNTERPARTY}}"
+      OPEN_ACCOUNT: "{{.ACCOUNT}}"
+      OPEN_ASSET: "{{.ASSET}}"
+      OPEN_AMOUNT: "{{.AMOUNT}}"
+    cmd: go run . open "$OPEN_TENANT" "$OPEN_KEY" "$OPEN_COUNTERPARTY" "$OPEN_ACCOUNT" "$OPEN_ASSET" "$OPEN_AMOUNT"
+
+  ledger:verify:
+    desc: Reconcile financial postings with account balances
+    dir: cmd/ledger
+    cmd: go run . verify
+
   projector:
     desc: Run Projector on the host
     dir: cmd/projector

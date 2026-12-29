@@ -85,6 +85,19 @@ services:
       KAFKA_CLUSTERS_0_KAFKACONNECT_0_NAME: ledger
       KAFKA_CLUSTERS_0_KAFKACONNECT_0_ADDRESS: http://connect:8083
 
+  kong:
+    image: kong:3.9
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /etc/kong/kong.yml
+      KONG_ADMIN_LISTEN: "off"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./infra/kong/kong.yml:/etc/kong/kong.yml:ro
+
 volumes:
   ledger-data:
   ledger-read-data:

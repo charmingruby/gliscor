@@ -14,6 +14,7 @@ import (
 	"github.com/charmingruby/erebor/store/postgrex"
 
 	"github.com/charmingruby/gliscor/config"
+	"github.com/charmingruby/gliscor/internal/ledger"
 	"github.com/charmingruby/gliscor/internal/ticket"
 )
 
@@ -54,7 +55,17 @@ func run() error {
 		}
 	}()
 
+	if len(os.Args) > 1 {
+		err := operation(ctx, db, os.Args[1:])
+		if err != nil {
+			log.Error("ledger operation failed", "error", err)
+		}
+
+		return err
+	}
+
 	srv, router := httpx.NewServer(cfg.Port)
+	ledger.New(router, db)
 
 	if err := ticket.New(router, db); err != nil {
 		log.Error("ticket: module error", "error", err)

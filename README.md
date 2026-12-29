@@ -23,3 +23,4 @@ Run `task backoffice`, `task projector`, and `task query` in separate terminals.
 
 - [Local topology and phase 1B decisions](docs/phase-1a.md)
 - [Lab documentation](https://github.com/charmingruby/qwer/blob/main/docs/lab/README.md)
+- [Financial posting](docs/phase-1b.md)
