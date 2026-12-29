@@ -14,8 +14,8 @@ import (
 	"github.com/charmingruby/gliscor/internal/shared/customerr"
 )
 
-func (u *Usecase) Post(ctx context.Context, req model.Request) (model.Outcome, error) {
-	canonical, err := json.Marshal(req.Command)
+func (u *Usecase) Post(ctx context.Context, request model.Request) (model.Outcome, error) {
+	canonical, err := json.Marshal(request.Command)
 	if err != nil {
 		return model.Outcome{}, customerr.Internal("encode posting command", err)
 	}
@@ -25,21 +25,21 @@ func (u *Usecase) Post(ctx context.Context, req model.Request) (model.Outcome, e
 	debitID, creditID := core.NewID(), core.NewID()
 
 	var outcome model.Outcome
-	err = u.tx.Transact(ctx, func(repo *repository.PostingRepository) error {
-		claimed, err := repo.Claim(ctx, req, claimID, hash[:])
+	err = u.tx.Transact(ctx, func(tx repository.Transaction) error {
+		claimed, err := tx.Idempotency.Claim(ctx, request, claimID, hash[:])
 		if err != nil {
 			return err
 		}
 		if !claimed {
-			outcome, err = replay(ctx, repo, req, hash[:])
+			outcome, err = replay(ctx, tx.Idempotency, request, hash[:])
 			return err
 		}
 
-		outcome, err = apply(ctx, repo, req, transactionID, debitID, creditID)
+		outcome, err = postTransaction(ctx, tx, request, transactionID, debitID, creditID)
 		if err != nil {
 			return err
 		}
-		return repo.Finish(ctx, claimID, outcome)
+		return tx.Idempotency.Finish(ctx, claimID, outcome)
 	})
 	if err != nil {
 		if customerr.IsType(err, customerr.TypeConflict) {
@@ -59,11 +59,11 @@ func (u *Usecase) Post(ctx context.Context, req model.Request) (model.Outcome, e
 
 func replay(
 	ctx context.Context,
-	repo *repository.PostingRepository,
-	req model.Request,
+	repo *repository.IdempotencyRepository,
+	request model.Request,
 	hash []byte,
 ) (model.Outcome, error) {
-	saved, err := repo.Replay(ctx, req)
+	saved, err := repo.Replay(ctx, request)
 	if err != nil {
 		return model.Outcome{}, err
 	}
@@ -76,18 +76,18 @@ func replay(
 	return saved.Outcome, nil
 }
 
-func apply(
+func postTransaction(
 	ctx context.Context,
-	repo *repository.PostingRepository,
-	req model.Request,
+	tx repository.Transaction,
+	request model.Request,
 	transactionID, debitID, creditID string,
 ) (model.Outcome, error) {
-	cmd := req.Command
-	if cmd.SourceAccountID == cmd.DestinationAccountID {
+	command := request.Command
+	if command.SourceAccountID == command.DestinationAccountID {
 		return model.Outcome{Code: model.ErrInvalidCommand.Error()}, nil
 	}
 
-	accounts, err := repo.LockAccounts(ctx, req.TenantID, cmd)
+	accounts, err := tx.Accounts.Lock(ctx, request.TenantID, command)
 	if err != nil {
 		return model.Outcome{}, err
 	}
@@ -96,10 +96,10 @@ func apply(
 	}
 
 	source, destination := accounts[0], accounts[1]
-	if destination.ID == cmd.SourceAccountID {
+	if destination.ID == command.SourceAccountID {
 		source, destination = destination, source
 	}
-	if err := cmd.Decline(source, destination); err != nil {
+	if err := command.Decline(source, destination); err != nil {
 		return model.Outcome{Code: err.Error()}, nil //nolint:nilerr // Commit the refusal.
 	}
 
@@ -112,5 +112,31 @@ func apply(
 		},
 	}
 
-	return outcome, repo.Record(ctx, req, outcome, source, destination, debitID, creditID)
+	if err := tx.Transactions.Create(ctx, request, outcome); err != nil {
+		return model.Outcome{}, err
+	}
+	if err := tx.Postings.Create(
+		ctx,
+		debitID,
+		transactionID,
+		request.TenantID,
+		source,
+		-command.AmountMinor,
+	); err != nil {
+		return model.Outcome{}, err
+	}
+	if err := tx.Accounts.UpdateBalance(ctx, source, -command.AmountMinor); err != nil {
+		return model.Outcome{}, err
+	}
+	if err := tx.Postings.Create(
+		ctx,
+		creditID,
+		transactionID,
+		request.TenantID,
+		destination,
+		command.AmountMinor,
+	); err != nil {
+		return model.Outcome{}, err
+	}
+	return outcome, tx.Accounts.UpdateBalance(ctx, destination, command.AmountMinor)
 }

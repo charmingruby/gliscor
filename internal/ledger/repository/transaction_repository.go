@@ -1,0 +1,33 @@
+package repository
+
+import (
+	"context"
+
+	"github.com/charmingruby/erebor/store/postgrex"
+
+	"github.com/charmingruby/gliscor/internal/ledger/model"
+)
+
+type TransactionRepository struct {
+	statements *postgrex.Statements
+}
+
+const (
+	insertTransaction = "insertTransaction"
+)
+
+func NewTransactionRepository(db postgrex.Querier) (*TransactionRepository, error) {
+	statements, err := postgrex.Prepare(db, map[string]string{
+		insertTransaction: `INSERT INTO transactions (id, tenant_id, type, business_reference, committed_at)
+		VALUES ($1,$2,$3,NULLIF($4,''),$5)`,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &TransactionRepository{statements: statements}, nil
+}
+
+func (r *TransactionRepository) Create(ctx context.Context, req model.Request, outcome model.Outcome) error {
+	return postgrex.Exec(ctx, r.statements, insertTransaction, outcome.TransactionID, req.TenantID, req.Command.Type,
+		req.Command.BusinessReference, outcome.CommittedAt)
+}
