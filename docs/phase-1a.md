@@ -11,7 +11,7 @@ Run the Go processes locally and start their infrastructure with `task compose`.
 
 Ledger and Backoffice each load `DATABASE_URL` from their own command environment. Projector and Query each load `MONGODB_URI`. Copy the relevant `.env.example` to `.env` in its `cmd/` directory for local overrides. Each process also has a `:watch` task. `task build` produces four binaries and is the CI entry point.
 
-The standby takes its initial base backup from `ledger-db` into its own volume and then streams WAL asynchronously. Apply migrations to the primary. For local development, Backoffice uses the existing PostgreSQL credentials and its connection pool requires a standby. PostgreSQL enforces read-only transactions during recovery. The Backoffice readiness probe checks recovery on each request. Restarting the standby reuses its volume.
+The standby takes its initial base backup from `ledger-db` into its own volume and then streams WAL asynchronously. Apply migrations to the primary. Start Backoffice once the standby is accepting connections. Backoffice uses the existing PostgreSQL credentials and `postgrex.Connect`, as Ledger does. Keep `target_session_attrs=standby` in your Backoffice `DATABASE_URL` when overriding its default. The Backoffice readiness probe checks recovery on each request.
 
 If your lab database applied migration 3 from the [earlier PR revision](https://github.com/charmingruby/gliscor/tree/41425f4/db/ledger/migration), run `migrate down 1` with that revision's migration path and your Ledger database URL before using the current migration files.
 
