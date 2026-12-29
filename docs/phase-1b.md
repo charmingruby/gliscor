@@ -18,7 +18,7 @@ curl -i http://localhost:8000/transactions \
 Run the HTTP checks after starting the services:
 
 ```sh
-hurl --test --variables-file api/local.env api/*/*.hurl
+hurl --test api/transactions/*.hurl
 ```
 
 Retry a transient or uncertain result with the same idempotency key and command. A definitive refusal is recorded and replayed. Reusing the key with different command data returns 409. The tenant and client headers scope the request within the lab.

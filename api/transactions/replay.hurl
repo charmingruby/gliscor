@@ -1,4 +1,4 @@
-POST {{ kong_url }}/transactions
+POST http://localhost:8000/transactions
 Content-Type: application/json
 X-Tenant-ID: demo
 X-Client-ID: hurl
@@ -15,7 +15,7 @@ HTTP 201
 transaction_id: jsonpath "$.transaction_id"
 committed_at: jsonpath "$.committed_at"
 
-POST {{ kong_url }}/transactions
+POST http://localhost:8000/transactions
 Content-Type: application/json
 X-Tenant-ID: demo
 X-Client-ID: hurl

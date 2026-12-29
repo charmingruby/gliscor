@@ -1,4 +1,4 @@
-POST {{ kong_url }}/transactions
+POST http://localhost:8000/transactions
 Content-Type: application/json
 X-Tenant-ID: demo
 X-Client-ID: hurl
@@ -14,7 +14,7 @@ HTTP 422
 [Asserts]
 jsonpath "$.code" == "insufficient_funds"
 
-POST {{ kong_url }}/transactions
+POST http://localhost:8000/transactions
 Content-Type: application/json
 X-Tenant-ID: demo
 X-Client-ID: hurl
