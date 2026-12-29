@@ -99,8 +99,10 @@ func postTransaction(
 	if destination.ID == command.SourceAccountID {
 		source, destination = destination, source
 	}
-	if err := command.Decline(source, destination); err != nil {
-		return model.Outcome{Code: err.Error()}, nil //nolint:nilerr // Commit the refusal.
+	switch decline := command.Decline(source, destination); decline {
+	case nil:
+	default:
+		return model.Outcome{Code: decline.Error()}, nil
 	}
 
 	now := time.Now().UTC().Truncate(time.Microsecond)

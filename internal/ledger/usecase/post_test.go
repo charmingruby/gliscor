@@ -31,7 +31,6 @@ func TestPosting(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, opened.TransactionID)
 
-	// The previously stored key uses the same canonical field names and order.
 	canonical := `{"type":"opening","source_account_id":"opening","destination_account_id":"source","asset":"BRL","amount_minor":100}`
 	expectedHash := sha256.Sum256([]byte(canonical))
 	var storedHash []byte

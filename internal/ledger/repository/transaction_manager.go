@@ -32,7 +32,6 @@ func NewTransactionManager(db *sqlx.DB) *TransactionManager {
 	return &TransactionManager{db: db}
 }
 
-// Transact retries serialization failures. Its callback may run more than once.
 func (m *TransactionManager) Transact(ctx context.Context, fn func(Transaction) error) error {
 	for attempt := 0; ; attempt++ {
 		err := m.transact(ctx, fn)
@@ -52,7 +51,6 @@ func (m *TransactionManager) Transact(ctx context.Context, fn func(Transaction) 
 func (m *TransactionManager) transact(ctx context.Context, fn func(Transaction) error) error {
 	readyToCommit := false
 	err := postgrex.RunInTx(ctx, m.db, func(tx *sqlx.Tx) error {
-		// Erebor opens with default isolation. Set it before the first query.
 		if _, err := tx.ExecContext(ctx, "SET TRANSACTION ISOLATION LEVEL SERIALIZABLE"); err != nil {
 			return err
 		}
