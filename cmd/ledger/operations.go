@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 
@@ -17,10 +17,13 @@ import (
 )
 
 func operation(ctx context.Context, db *sqlx.DB, args []string) error {
-	repo := repository.New(db)
 	switch args[0] {
 	case "verify":
 		if len(args) == 1 {
+			repo, err := repository.NewPostingRepository(db)
+			if err != nil {
+				return err
+			}
 			return repo.Verify(ctx)
 		}
 	case "open":
@@ -33,7 +36,7 @@ func operation(ctx context.Context, db *sqlx.DB, args []string) error {
 			return errors.New("amount must be a positive integer")
 		}
 
-		outcome, err := usecase.New(repo).Post(ctx, model.Request{
+		outcome, err := usecase.New(repository.NewTransactionManager(db)).Post(ctx, model.Request{
 			TenantID: args[1], ClientID: "ledger-opening", Key: args[2],
 			Command: model.Command{
 				Type: model.Opening, SourceAccountID: args[3], DestinationAccountID: args[4],
@@ -43,12 +46,17 @@ func operation(ctx context.Context, db *sqlx.DB, args []string) error {
 		if err != nil {
 			return err
 		}
-		if outcome.Code != "" {
-			return fmt.Errorf("opening declined: %s", outcome.Code)
-		}
-
-		return json.NewEncoder(os.Stdout).Encode(outcome)
+		return json.NewEncoder(os.Stdout).Encode(openingResponse{
+			TransactionID: outcome.TransactionID, CommittedAt: outcome.CommittedAt,
+			AccountVersions: outcome.AccountVersions,
+		})
 	}
 
 	return errors.New("usage: ledger verify | ledger open TENANT KEY COUNTERPARTY ACCOUNT ASSET AMOUNT")
+}
+
+type openingResponse struct {
+	CommittedAt     *time.Time       `json:"committed_at"`
+	AccountVersions map[string]int64 `json:"account_versions"`
+	TransactionID   string           `json:"transaction_id"`
 }

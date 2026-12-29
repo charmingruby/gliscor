@@ -15,6 +15,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"github.com/charmingruby/gliscor/config"
+	"github.com/charmingruby/gliscor/internal/query"
 )
 
 const shutdownTimeout = 30 * time.Second
@@ -56,7 +57,8 @@ func run() error {
 	}
 	log.Info("mongodb: connected")
 
-	srv, _ := httpx.NewServer(cfg.Port)
+	srv, router := httpx.NewServer(cfg.Port)
+	query.RegisterReadiness(router, client)
 
 	shutdownErrCh := make(chan error, 1)
 	go shutdown(ctx, log, shutdownErrCh, srv, client)

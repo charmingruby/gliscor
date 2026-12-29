@@ -26,4 +26,6 @@ curl -i http://localhost:8000/transactions \
 
 Retry a transient or uncertain result with the same idempotency key and command. A definitive refusal is recorded and replayed. Reusing the key with different command data returns 409. The tenant and client headers scope the request within the lab.
 
+Transient database errors and uncertain commits return 503. Unexpected internal errors use the shared Lab error response.
+
 Run `task ledger:verify` against the primary to verify balanced transactions, balances and contiguous posting sequences. It exits with an error on discrepancies. Financial CDC starts in phase 3A.

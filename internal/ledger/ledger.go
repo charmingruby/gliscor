@@ -1,6 +1,10 @@
 package ledger
 
 import (
+	"context"
+	"net/http"
+	"time"
+
 	"github.com/go-chi/chi/v5"
 	"github.com/jmoiron/sqlx"
 
@@ -10,5 +14,15 @@ import (
 )
 
 func New(router chi.Router, db *sqlx.DB) {
-	endpoint.Register(router, usecase.New(repository.New(db)))
+	endpoint.New(router, usecase.New(repository.NewTransactionManager(db)))
+	router.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+
+		if err := db.PingContext(ctx); err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	})
 }

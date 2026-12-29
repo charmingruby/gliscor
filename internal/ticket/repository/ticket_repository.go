@@ -11,6 +11,7 @@ import (
 const (
 	createTicketQuery   = "create ticket"
 	findTicketByIDQuery = "find ticket by id"
+	lockTicketByIDQuery = "lock ticket by id"
 	updateTicketQuery   = "update ticket"
 )
 
@@ -25,6 +26,10 @@ var ticketQueries = map[string]string{
 		WHERE
 			id = $1 AND
 			deleted_at IS NULL`,
+	lockTicketByIDQuery: `
+		SELECT * FROM tickets
+		WHERE id = $1 AND deleted_at IS NULL
+		FOR UPDATE`,
 	updateTicketQuery: `
 		UPDATE tickets
 		SET
@@ -71,4 +76,8 @@ func (r *TicketRepository) Update(ctx context.Context, ticket *model.Ticket) err
 		ticket.AssigneeID,
 		ticket.UpdatedAt,
 	)
+}
+
+func (r *TicketRepository) LockByID(ctx context.Context, id string) (*model.Ticket, error) {
+	return postgrex.One[model.Ticket](ctx, r.stmts, lockTicketByIDQuery, id)
 }

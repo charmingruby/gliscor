@@ -7,6 +7,8 @@ import (
 type ErrorType string
 
 const (
+	TypeBadRequest   = "BAD_REQUEST"
+	TypeUnavailable  = "UNAVAILABLE"
 	TypeNotFound     = "NOT_FOUND"
 	TypeInternal     = "INTERNAL"
 	TypeValidation   = "VALIDATION"
@@ -19,6 +21,7 @@ type Error struct {
 	Err     error     `json:"-"`
 	Type    ErrorType `json:"type"`
 	Message string    `json:"message"`
+	Code    string    `json:"code,omitempty"`
 }
 
 func New(t ErrorType, message string, err error) *Error {
@@ -69,4 +72,9 @@ func (e *Error) WithDetails(details any) *Error {
 func IsType(err error, t ErrorType) bool {
 	var e *Error
 	return errors.As(err, &e) && e.Type == t
+}
+
+func (e *Error) WithCode(code string) *Error {
+	e.Code = code
+	return e
 }

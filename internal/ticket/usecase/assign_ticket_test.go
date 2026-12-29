@@ -114,3 +114,31 @@ func TestAssignTicket(t *testing.T) {
 		})
 	}
 }
+
+func TestConcurrentTicketAssignment(t *testing.T) {
+	s := newTestService(t)
+	id := createTicket(t, s.uc)
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for _, assignee := range []string{"first", "second"} {
+		go func() {
+			<-start
+			results <- s.uc.AssignTicket(t.Context(), usecase.AssignTicketInput{TicketID: id, AssigneeID: assignee})
+		}()
+	}
+	close(start)
+
+	first, second := <-results, <-results
+	if first != nil {
+		first, second = second, first
+	}
+
+	require.NoError(t, first)
+	require.True(t, customerr.IsType(second, customerr.TypeValidation))
+	sent := s.notifier.Sent()
+	require.Len(t, sent, 1)
+	ticket, err := s.repo.FindByID(t.Context(), id)
+	require.NoError(t, err)
+	require.NotNil(t, ticket.AssigneeID)
+	require.Equal(t, sent[0].AssigneeID, *ticket.AssigneeID)
+}

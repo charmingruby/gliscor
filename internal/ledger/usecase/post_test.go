@@ -1,6 +1,7 @@
 package usecase_test
 
 import (
+	"context"
 	"sync"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/charmingruby/gliscor/internal/ledger/model"
 	"github.com/charmingruby/gliscor/internal/ledger/repository"
 	"github.com/charmingruby/gliscor/internal/ledger/usecase"
+	"github.com/charmingruby/gliscor/internal/shared/customerr"
 )
 
 func TestPosting(t *testing.T) {
@@ -20,8 +22,9 @@ func TestPosting(t *testing.T) {
 		('destination','tenant','BRL',false)`)
 	require.NoError(t, err)
 
-	repo := repository.New(db)
-	uc := usecase.New(repo)
+	repo, err := repository.NewPostingRepository(db)
+	require.NoError(t, err)
+	uc := usecase.New(repository.NewTransactionManager(db))
 	req := model.Request{TenantID: "tenant", ClientID: "client", Key: "open",
 		Command: model.Command{Type: model.Opening, SourceAccountID: "opening",
 			DestinationAccountID: "source", Asset: "BRL", AmountMinor: 100}}
@@ -54,21 +57,23 @@ func TestPosting(t *testing.T) {
 
 	successes, declines := 0, 0
 	for result := range results {
-		require.NoError(t, result.err)
 		replay, err := uc.Post(ctx, result.request)
-		require.NoError(t, err)
 		require.Equal(t, result.outcome, replay)
 
 		if replay.Code == "" {
+			require.NoError(t, result.err)
+			require.NoError(t, err)
 			successes++
 		} else {
+			require.True(t, customerr.IsType(result.err, customerr.TypeValidation))
+			require.EqualError(t, err, "insufficient_funds")
 			require.Equal(t, "insufficient_funds", replay.Code)
 			declines++
 		}
 
 		result.request.Command.AmountMinor--
 		_, err = uc.Post(ctx, result.request)
-		require.ErrorIs(t, err, usecase.ErrKeyConflict)
+		require.True(t, customerr.IsType(err, customerr.TypeConflict))
 	}
 	require.Equal(t, 1, successes)
 	require.Equal(t, 1, declines)
@@ -76,6 +81,10 @@ func TestPosting(t *testing.T) {
 
 	_, err = db.ExecContext(ctx, "ALTER TABLE posting ADD CONSTRAINT reject_credit CHECK (amount_minor <> 10)")
 	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, err := db.ExecContext(context.Background(), "ALTER TABLE posting DROP CONSTRAINT reject_credit")
+		require.NoError(t, err)
+	})
 	req.Key = "rollback"
 	req.Command.AmountMinor = 10
 	_, err = uc.Post(ctx, req)
@@ -96,4 +105,38 @@ func TestPosting(t *testing.T) {
 	)
 	require.NoError(t, err)
 	require.ErrorIs(t, repo.Verify(ctx), repository.ErrJournalMismatch)
+}
+
+func TestConcurrentReplayUsesOnePosting(t *testing.T) {
+	db := postgrex.ConnectContainer(t, "lab_test", "db/ledger/migration")
+	ctx := t.Context()
+	_, err := db.ExecContext(ctx, `INSERT INTO accounts (id,tenant_id,asset,opening_counterparty)
+ VALUES ('opening','tenant','BRL',true), ('source','tenant','BRL',false)`)
+	require.NoError(t, err)
+
+	uc := usecase.New(repository.NewTransactionManager(db))
+	req := model.Request{TenantID: "tenant", ClientID: "client", Key: "open",
+		Command: model.Command{Type: model.Opening, SourceAccountID: "opening",
+			DestinationAccountID: "source", Asset: "BRL", AmountMinor: 100}}
+	var outcomes [2]model.Outcome
+	var errs [2]error
+	start := make(chan struct{})
+	var workers sync.WaitGroup
+	for index := range outcomes {
+		workers.Go(func() {
+			<-start
+			outcomes[index], errs[index] = uc.Post(ctx, req)
+		})
+	}
+	close(start)
+	workers.Wait()
+
+	require.NoError(t, errs[0])
+	require.NoError(t, errs[1])
+	require.NotEmpty(t, outcomes[0].TransactionID)
+	require.Equal(t, outcomes[0], outcomes[1])
+
+	var entries int
+	require.NoError(t, db.GetContext(ctx, &entries, "SELECT count(*) FROM posting"))
+	require.Equal(t, 2, entries)
 }

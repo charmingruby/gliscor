@@ -6,101 +6,105 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"math"
+
 	"math/rand/v2"
 	"time"
-
-	"github.com/jmoiron/sqlx"
 
 	"github.com/charmingruby/gliscor/internal/ledger/model"
 	"github.com/charmingruby/gliscor/internal/ledger/repository"
 	"github.com/charmingruby/gliscor/internal/shared/core"
+	"github.com/charmingruby/gliscor/internal/shared/customerr"
 )
 
-var ErrKeyConflict = errors.New("idempotency_key_conflict")
-
-type Usecase struct {
-	repo *repository.Repository
-}
-
-func New(repo *repository.Repository) *Usecase {
-	return &Usecase{repo: repo}
+type postingIDs struct {
+	claim, transaction, debit, credit string
 }
 
 func (u *Usecase) Post(ctx context.Context, req model.Request) (model.Outcome, error) {
-	canonical, err := json.Marshal(req.Command)
+	canonical, err := json.Marshal(canonicalCommand(req.Command))
 	if err != nil {
-		return model.Outcome{}, err
+		return model.Outcome{}, customerr.Internal("encode posting command", err)
 	}
 
 	hash := sha256.Sum256(canonical)
-	ids := [4]string{core.NewID(), core.NewID(), core.NewID(), core.NewID()}
+	ids := postingIDs{claim: core.NewID(), transaction: core.NewID(), debit: core.NewID(), credit: core.NewID()}
 	for attempt := 0; ; attempt++ {
 		outcome, err := u.attempt(ctx, req, ids, hash[:])
-		var state interface{ SQLState() string }
-		if !errors.As(err, &state) || state.SQLState() != "40001" || attempt == 3 {
-			return outcome, err
+		if !repository.IsSerializationFailure(err) || attempt == 3 {
+			return outcome, postingError(outcome, err)
 		}
 
 		timer := time.NewTimer(time.Duration(1+rand.IntN(10<<attempt)) * time.Millisecond)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return model.Outcome{}, ctx.Err()
+			return model.Outcome{}, postingError(model.Outcome{}, ctx.Err())
 		case <-timer.C:
 		}
 	}
 }
 
-func (u *Usecase) attempt(ctx context.Context, req model.Request, ids [4]string, hash []byte) (model.Outcome, error) {
-	tx, err := u.repo.Begin(ctx)
-	if err != nil {
-		return model.Outcome{}, err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	claimed, err := repository.Claim(ctx, tx, req, ids[0], hash)
-	if err != nil {
-		return model.Outcome{}, err
-	}
-
+func (u *Usecase) attempt(ctx context.Context, req model.Request, ids postingIDs, hash []byte) (model.Outcome, error) {
 	var outcome model.Outcome
-	if !claimed {
-		saved, err := repository.Replay(ctx, tx, req)
+	err := u.tx.Transact(ctx, func(repo *repository.PostingRepository) error {
+		claimed, err := repo.Claim(ctx, req, ids.claim, hash)
 		if err != nil {
-			return outcome, err
+			return err
 		}
-		if !bytes.Equal(hash, saved.Hash) {
-			return outcome, ErrKeyConflict
+		if !claimed {
+			saved, err := repo.Replay(ctx, req)
+			if err != nil {
+				return err
+			}
+			if saved == nil {
+				return errors.New("missing claimed posting outcome")
+			}
+			if !bytes.Equal(hash, saved.Hash) {
+				return customerr.Conflict("idempotency_key_conflict").WithCode("idempotency_key_conflict")
+			}
+			outcome = saved.Outcome
+			return nil
 		}
 
-		err = json.Unmarshal(saved.Payload, &outcome)
-		return outcome, err
-	}
-
-	outcome, err = apply(ctx, tx, req, ids)
+		outcome, err = apply(ctx, repo, req, ids)
+		if err != nil {
+			return err
+		}
+		return repo.Finish(ctx, ids.claim, outcome)
+	})
 	if err != nil {
 		return model.Outcome{}, err
 	}
-
-	if err := repository.Finish(ctx, tx, ids[0], outcome); err != nil {
-		return model.Outcome{}, err
-	}
-	if err := tx.Commit(); err != nil {
-		return model.Outcome{}, err
-	}
-
 	return outcome, nil
 }
 
-func apply(ctx context.Context, tx *sqlx.Tx, req model.Request, ids [4]string) (model.Outcome, error) {
+func postingError(outcome model.Outcome, err error) error {
+	switch {
+	case customerr.IsType(err, customerr.TypeConflict):
+		return err
+	case repository.IsUnavailable(err), errors.Is(err, context.Canceled):
+		return customerr.New(customerr.TypeUnavailable, "posting unavailable", err).WithCode("posting_unavailable")
+	case err != nil:
+		return customerr.Internal("post transaction", err)
+	case outcome.Code != "":
+		return customerr.Validation(outcome.Code).WithCode(outcome.Code)
+	default:
+		return nil
+	}
+}
+
+func apply(
+	ctx context.Context,
+	repo *repository.PostingRepository,
+	req model.Request,
+	ids postingIDs,
+) (model.Outcome, error) {
 	cmd := req.Command
-	if cmd.AmountMinor <= 0 || cmd.SourceAccountID == cmd.DestinationAccountID ||
-		(cmd.Type != model.Transfer && cmd.Type != model.Opening) {
+	if cmd.SourceAccountID == cmd.DestinationAccountID {
 		return model.Outcome{Code: "invalid_command"}, nil
 	}
 
-	accounts, err := repository.Accounts(ctx, tx, req.TenantID, cmd)
+	accounts, err := repo.LockAccounts(ctx, req.TenantID, cmd)
 	if err != nil {
 		return model.Outcome{}, err
 	}
@@ -112,44 +116,46 @@ func apply(ctx context.Context, tx *sqlx.Tx, req model.Request, ids [4]string) (
 	if destination.ID == cmd.SourceAccountID {
 		source, destination = destination, source
 	}
-	if code := decline(cmd, source, destination); code != "" {
+	if code := cmd.Decline(source, destination); code != "" {
 		return model.Outcome{Code: code}, nil
 	}
 
-	return record(ctx, tx, req, ids, source, destination)
+	return record(ctx, repo, req, ids, source, destination)
 }
 
 func record(
-	ctx context.Context, tx *sqlx.Tx, req model.Request, ids [4]string, source, destination model.Account,
+	ctx context.Context,
+	repo *repository.PostingRepository,
+	req model.Request,
+	ids postingIDs,
+	source, destination model.Account,
 ) (model.Outcome, error) {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	outcome := model.Outcome{
-		TransactionID: ids[1],
+		TransactionID: ids.transaction,
 		CommittedAt:   &now,
 		AccountVersions: map[string]int64{
 			source.ID: source.Sequence + 1, destination.ID: destination.Sequence + 1,
 		},
 	}
 
-	if err := repository.InsertTransaction(ctx, tx, req, outcome); err != nil {
+	if err := repo.InsertTransaction(ctx, req, outcome); err != nil {
 		return model.Outcome{}, err
 	}
-	if err := repository.InsertPosting(
+	if err := repo.InsertPosting(
 		ctx,
-		tx,
-		ids[2],
-		ids[1],
+		ids.debit,
+		ids.transaction,
 		req.TenantID,
 		source,
 		-req.Command.AmountMinor,
 	); err != nil {
 		return model.Outcome{}, err
 	}
-	if err := repository.InsertPosting(
+	if err := repo.InsertPosting(
 		ctx,
-		tx,
-		ids[3],
-		ids[1],
+		ids.credit,
+		ids.transaction,
 		req.TenantID,
 		destination,
 		req.Command.AmountMinor,
@@ -160,20 +166,12 @@ func record(
 	return outcome, nil
 }
 
-func decline(cmd model.Command, source, destination model.Account) string {
-	switch {
-	case source.Asset != cmd.Asset || destination.Asset != cmd.Asset:
-		return "asset_mismatch"
-	case destination.Counterparty || source.Counterparty != (cmd.Type == model.Opening):
-		return "invalid_account"
-	case cmd.Type == model.Opening && destination.Sequence != 0:
-		return "account_already_opened"
-	case !source.Counterparty && source.Balance < cmd.AmountMinor:
-		return "insufficient_funds"
-	case source.Balance < math.MinInt64+cmd.AmountMinor || destination.Balance > math.MaxInt64-cmd.AmountMinor ||
-		source.Sequence == math.MaxInt64 || destination.Sequence == math.MaxInt64:
-		return "numeric_overflow"
-	default:
-		return ""
-	}
+// Keep the canonical keys and order stable for already persisted hashes.
+type canonicalCommand struct {
+	Type                 string `json:"type"`
+	SourceAccountID      string `json:"source_account_id"`
+	DestinationAccountID string `json:"destination_account_id"`
+	Asset                string `json:"asset"`
+	BusinessReference    string `json:"business_reference,omitempty"`
+	AmountMinor          int64  `json:"amount_minor"`
 }
