@@ -17,16 +17,37 @@ import (
 )
 
 func openLedgerCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "open TENANT KEY COUNTERPARTY ACCOUNT ASSET AMOUNT",
+	var key, asset, counterparty string
+	command := &cobra.Command{
+		Use:   "open TENANT ACCOUNT AMOUNT",
 		Short: "Post an opening balance in minor units",
-		Args:  cobra.ExactArgs(6),
-		RunE:  open,
+		Args:  cobra.ExactArgs(3),
+		RunE: func(command *cobra.Command, args []string) error {
+			return open(command, args, key, asset, counterparty)
+		},
 	}
+	command.Flags().StringVarP(&key, "key", "k", "", "Idempotency key (required)")
+	command.Flags().StringVar(&asset, "asset", "BRL", "Account asset")
+	command.Flags().StringVar(&counterparty, "counterparty", "", "Counterparty account (default TENANT-opening)")
+	return command
 }
 
-func open(command *cobra.Command, args []string) error {
-	amount, err := strconv.ParseInt(args[5], 10, 64)
+func open(command *cobra.Command, args []string, key, asset, counterparty string) error {
+	tenant, account := strings.TrimSpace(args[0]), strings.TrimSpace(args[1])
+	key = strings.TrimSpace(key)
+	asset = strings.ToUpper(strings.TrimSpace(asset))
+	counterparty = strings.TrimSpace(counterparty)
+	if key == "" {
+		return errors.New("an idempotency key is required (--key)")
+	}
+	if tenant == "" || account == "" || asset == "" {
+		return errors.New("tenant, account and asset must be non-empty")
+	}
+	if counterparty == "" {
+		counterparty = tenant + "-opening"
+	}
+
+	amount, err := strconv.ParseInt(args[2], 10, 64)
 	if err != nil || amount <= 0 {
 		return errors.New("amount must be a positive integer")
 	}
@@ -44,10 +65,10 @@ func open(command *cobra.Command, args []string) error {
 	defer func() { _ = db.Close() }()
 
 	outcome, err := usecase.New(repository.NewTransactionManager(db)).Post(ctx, model.Request{
-		TenantID: args[0], ClientID: "ledger-opening", Key: args[1],
+		TenantID: tenant, ClientID: "ledger-opening", Key: key,
 		Command: model.Command{
-			Type: model.Opening, SourceAccountID: args[2], DestinationAccountID: args[3],
-			Asset: strings.ToUpper(strings.TrimSpace(args[4])), AmountMinor: amount,
+			Type: model.Opening, SourceAccountID: counterparty, DestinationAccountID: account,
+			Asset: asset, AmountMinor: amount,
 		},
 	})
 	if err != nil {

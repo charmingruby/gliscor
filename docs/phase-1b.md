@@ -7,7 +7,7 @@ Each financial table has its own migration. If you applied the earlier combined 
 Provision and fund the sample accounts with the support CLI.
 
 ```sh
-task api:seed RUN_ID=demo
+task cli -- seed demo
 
 curl -i http://localhost:8000/transactions \
   -H 'Content-Type: application/json' \
@@ -17,7 +17,13 @@ curl -i http://localhost:8000/transactions \
   -d '{"type":"transfer","source_account_id":"hurl-demo-alice","destination_account_id":"hurl-demo-bob","asset":"BRL","amount_minor":3500}'
 ```
 
-The `open` operation runs through the Cobra command in `cmd/cli`. `task ledger:open` loads the same local database configuration as the HTTP service.
+Run support commands through `task cli --` using the same local database configuration as the HTTP service. For an existing zero-balance account:
+
+```sh
+task cli -- open demo alice 10000 -k seed-alice
+```
+
+`open` defaults to BRL and counterparty account `<tenant>-opening`. Set `--asset` or `--counterparty` to override them. Reuse the same `--key` on retry.
 
 Retry a transient or uncertain result with the same idempotency key and command. A definitive refusal is recorded and replayed. Reusing the key with different command data returns 409. The tenant and client headers scope the request within the lab.
 

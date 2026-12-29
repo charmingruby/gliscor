@@ -21,6 +21,11 @@ tasks:
     dir: cmd/ledger
     cmd: go run .
 
+  cli:
+    desc: Run a Gliscor support command
+    dir: cmd/ledger
+    cmd: go run ../cli {{range .CLI_ARGS_LIST}}{{shellQuote .}} {{end}}
+
   ledger:open:
     desc: Post an opening balance from the Ledger counterparty
     dir: cmd/ledger
@@ -33,7 +38,7 @@ tasks:
       OPEN_ACCOUNT: "{{.ACCOUNT}}"
       OPEN_ASSET: "{{.ASSET}}"
       OPEN_AMOUNT: "{{.AMOUNT}}"
-    cmd: go run ../cli open "$OPEN_TENANT" "$OPEN_KEY" "$OPEN_COUNTERPARTY" "$OPEN_ACCOUNT" "$OPEN_ASSET" "$OPEN_AMOUNT"
+    cmd: go run ../cli open "$OPEN_TENANT" "$OPEN_ACCOUNT" "$OPEN_AMOUNT" --key "$OPEN_KEY" --counterparty "$OPEN_COUNTERPARTY" --asset "$OPEN_ASSET"
 
   api:seed:
     desc: Prepare local accounts for the Hurl scenarios
