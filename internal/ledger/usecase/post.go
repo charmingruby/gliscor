@@ -45,7 +45,7 @@ func (u *Usecase) Post(ctx context.Context, request model.Request) (model.Outcom
 		if customerr.IsType(err, customerr.TypeConflict) {
 			return model.Outcome{}, err
 		}
-		if repository.IsUnavailable(err) {
+		if errors.Is(err, repository.ErrCommitUncertain) {
 			return model.Outcome{}, customerr.New(customerr.TypeUnavailable, "posting unavailable", err).
 				WithCode("posting_unavailable")
 		}

@@ -16,6 +16,6 @@ Edit its variables and payload for the intended transaction. This call persists 
 
 Retry a transient or uncertain result with the same idempotency key and command. A definitive refusal is recorded and replayed. Reusing the key with different command data returns 409. The tenant and client headers scope the request within the lab.
 
-Transient database errors and uncertain commits return 503. Unexpected internal errors use the shared Lab error response.
+Uncertain commits return 503. Other database failures use the shared Lab internal error response.
 
 Financial CDC starts in phase 3A.

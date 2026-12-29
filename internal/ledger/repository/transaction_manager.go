@@ -2,12 +2,8 @@ package repository
 
 import (
 	"context"
-	"database/sql/driver"
 	"errors"
-	"io"
 	"math/rand/v2"
-	"net"
-	"strings"
 	"time"
 
 	"github.com/charmingruby/erebor/store/postgrex"
@@ -96,14 +92,4 @@ func (m *TransactionManager) transact(ctx context.Context, fn func(Transaction) 
 func isSerializationFailure(err error) bool {
 	state, ok := errors.AsType[sqlStateError](err)
 	return ok && state.SQLState() == "40001"
-}
-
-func IsUnavailable(err error) bool {
-	state, ok := errors.AsType[sqlStateError](err)
-	_, networkError := errors.AsType[net.Error](err)
-	return networkError || errors.Is(err, io.EOF) || errors.Is(err, ErrCommitUncertain) ||
-		errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
-		(ok && (isSerializationFailure(err) || state.SQLState() == "57P01" ||
-			strings.HasPrefix(state.SQLState(), "08"))) ||
-		errors.Is(err, driver.ErrBadConn)
 }
