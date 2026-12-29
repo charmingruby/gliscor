@@ -3,9 +3,13 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 
+	"github.com/charmingruby/erebor/store/postgrex"
 	"github.com/spf13/cobra"
+
+	"github.com/charmingruby/gliscor/config"
 
 	"github.com/charmingruby/gliscor/internal/ledger/repository"
 	"github.com/charmingruby/gliscor/internal/ledger/usecase"
@@ -13,16 +17,30 @@ import (
 
 var runIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,80}$`)
 
+func seedCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "seed RUN_ID",
+		Short: "Provision and fund the local API test accounts",
+		Args:  cobra.ExactArgs(1),
+		RunE:  seed,
+	}
+}
+
 func seed(command *cobra.Command, args []string) error {
 	runID := args[0]
 	if !runIDPattern.MatchString(runID) {
 		return errors.New("run ID must contain 1 to 80 letters, digits, hyphens or underscores")
 	}
 
-	ctx := command.Context()
-	db, err := connect(ctx)
+	cfg, err := config.LoadLedger()
 	if err != nil {
-		return err
+		return fmt.Errorf("load Ledger configuration: %w", err)
+	}
+
+	ctx := command.Context()
+	db, err := postgrex.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("connect to Ledger database: %w", err)
 	}
 	defer func() { _ = db.Close() }()
 
