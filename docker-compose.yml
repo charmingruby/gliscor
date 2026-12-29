@@ -3,7 +3,7 @@ name: gliscor
 services:
   ledger-db:
     image: postgres:17-bookworm
-    command: [postgres, -c, wal_level=logical]
+    command: [postgres, -c, wal_level=logical, -c, wal_keep_size=128MB, -c, hba_file=/etc/postgresql/pg_hba.conf]
     environment:
       POSTGRES_DB: ledger
       POSTGRES_PASSWORD: postgres
@@ -11,8 +11,35 @@ services:
       - "127.0.0.1:55432:5432"
     volumes:
       - ledger-data:/var/lib/postgresql/data
+      - ./infra/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-d", "ledger", "-U", "postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  ledger-read-db:
+    image: postgres:17-bookworm
+    depends_on:
+      ledger-db:
+        condition: service_healthy
+    environment:
+      PGDATA: /var/lib/postgresql/data/standby
+    entrypoint: [bash, -ec]
+    command:
+      - |
+        if [ ! -s "$$PGDATA/PG_VERSION" ]; then
+          install -d -m 700 -o postgres -g postgres "$$PGDATA"
+          gosu postgres pg_basebackup -D "$$PGDATA" -R --checkpoint=fast \
+            -d 'host=ledger-db user=postgres password=postgres'
+        fi
+        exec docker-entrypoint.sh postgres
+    ports:
+      - "127.0.0.1:55433:5432"
+    volumes:
+      - ledger-read-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "psql -U postgres -d ledger -Atqc 'SELECT pg_is_in_recovery()' | grep -qx t"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -78,5 +105,6 @@ services:
 
 volumes:
   ledger-data:
+  ledger-read-data:
   query-mongo-data:
   kafka-data:

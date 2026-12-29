@@ -26,6 +26,16 @@ tasks:
     dir: cmd/projector
     cmd: go run .
 
+  query:
+    desc: Run Query on the host
+    dir: cmd/query
+    cmd: go run .
+
+  backoffice:
+    desc: Run Backoffice on the host
+    dir: cmd/backoffice
+    cmd: go run .
+
   ledger:watch:
     desc: Run Ledger with Air hot reload
     cmd: air -c cmd/ledger/.air.toml
@@ -34,14 +44,22 @@ tasks:
     desc: Run Projector with Air hot reload
     cmd: air -c cmd/projector/.air.toml
 
+  query:watch:
+    desc: Run Query with Air hot reload
+    cmd: air -c cmd/query/.air.toml
+
+  backoffice:watch:
+    desc: Run Backoffice with Air hot reload
+    cmd: air -c cmd/backoffice/.air.toml
+
   build:
-    desc: Build both Go services
+    desc: Build the Go applications
     cmds:
-      - for: [ledger, projector]
+      - for: [ledger, projector, query, backoffice]
         cmd: go build -ldflags="-s -w" -trimpath -o bin/{{.ITEM}} ./cmd/{{.ITEM}}
 
   lint:
-    desc: Format and lint both Go services
+    desc: Format and lint the Go applications
     cmds:
       - go fmt ./...
       - golangci-lint run ./...
