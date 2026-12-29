@@ -12,37 +12,24 @@ services:
     volumes:
       - ledger-data:/var/lib/postgresql/data
       - ./infra/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
-    healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-d", "ledger", "-U", "postgres"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
 
   ledger-read-db:
     image: postgres:17-bookworm
-    depends_on:
-      ledger-db:
-        condition: service_healthy
+    depends_on: [ledger-db]
+    restart: "on-failure:10"
+    user: postgres
     environment:
       PGDATA: /var/lib/postgresql/data/standby
     entrypoint: [bash, -ec]
     command:
       - |
-        if [ ! -s "$$PGDATA/PG_VERSION" ]; then
-          install -d -m 700 -o postgres -g postgres "$$PGDATA"
-          gosu postgres pg_basebackup -D "$$PGDATA" -R --checkpoint=fast \
-            -d 'host=ledger-db user=postgres password=postgres'
-        fi
-        exec docker-entrypoint.sh postgres
+        test -s "$$PGDATA/PG_VERSION" || pg_basebackup -D "$$PGDATA" -R --checkpoint=fast \
+          -d 'host=ledger-db user=postgres password=postgres'
+        exec postgres
     ports:
       - "127.0.0.1:55433:5432"
     volumes:
       - ledger-read-data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "psql -U postgres -d ledger -Atqc 'SELECT pg_is_in_recovery()' | grep -qx t"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
 
   projector-db:
     image: mongo:8.0
@@ -50,11 +37,6 @@ services:
       - "127.0.0.1:27017:27017"
     volumes:
       - query-mongo-data:/data/db
-    healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ping: 1}).ok"]
-      interval: 2s
-      timeout: 5s
-      retries: 30
 
   kafka:
     image: apache/kafka:4.1.1

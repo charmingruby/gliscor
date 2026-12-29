@@ -8,6 +8,11 @@ Install Go, Task, Docker Compose, and [golang-migrate](https://github.com/golang
 
 ```sh
 task compose
+```
+
+Once PostgreSQL is accepting connections, run these commands.
+
+```sh
 task mig:up DB_NAME=ledger DB_PORT=55432
 task ledger
 ```

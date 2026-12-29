@@ -5,7 +5,7 @@ version: "3"
 tasks:
   compose:
     desc: Start the local infrastructure
-    cmd: docker compose up -d --wait
+    cmd: docker compose up -d
 
   mig:up:
     desc: Apply PostgreSQL migrations from the host

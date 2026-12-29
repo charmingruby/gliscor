@@ -1,6 +1,6 @@
 # Phase 1A
 
-Run the Go processes locally and start their infrastructure with `task compose`. Apply Ledger migrations with `task mig:up DB_NAME=ledger DB_PORT=55432`.
+Run the Go processes locally and start their infrastructure with `task compose`. Once PostgreSQL is accepting connections, apply Ledger migrations with `task mig:up DB_NAME=ledger DB_PORT=55432`.
 
 | Task | Process | Local dependency |
 | --- | --- | --- |
