@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -12,7 +13,7 @@ import (
 	"github.com/charmingruby/erebor/httpx"
 	"github.com/charmingruby/erebor/o11y/logging"
 	"github.com/jmoiron/sqlx"
-	_ "github.com/lib/pq"
+	"github.com/lib/pq"
 
 	"github.com/charmingruby/gliscor/config"
 	"github.com/charmingruby/gliscor/internal/backoffice"
@@ -35,10 +36,18 @@ func run() error {
 		return fmt.Errorf("load config: %w", err)
 	}
 
-	db, err := sqlx.Open("postgres", cfg.DatabaseURL)
+	replica, err := pq.NewConfig(cfg.DatabaseURL)
 	if err != nil {
-		return fmt.Errorf("open replica pool: %w", err)
+		return fmt.Errorf("parse replica URL: %w", err)
 	}
+
+	replica.TargetSessionAttrs = pq.TargetSessionAttrsStandby
+	connector, err := pq.NewConnectorConfig(replica)
+	if err != nil {
+		return fmt.Errorf("configure replica connection: %w", err)
+	}
+
+	db := sqlx.NewDb(sql.OpenDB(connector), "postgres")
 	defer func() {
 		if err := db.Close(); err != nil {
 			logging.Log.Error("close replica pool", "error", err)
