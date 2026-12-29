@@ -128,12 +128,12 @@ func (r *PostingRepository) LockAccounts(
 	)
 }
 
-func (r *PostingRepository) InsertTransaction(ctx context.Context, req model.Request, outcome model.Outcome) error {
+func (r *PostingRepository) insertTransaction(ctx context.Context, req model.Request, outcome model.Outcome) error {
 	return postgrex.Exec(ctx, r.statements, insertTransaction, outcome.TransactionID, req.TenantID, req.Command.Type,
 		req.Command.BusinessReference, outcome.CommittedAt)
 }
 
-func (r *PostingRepository) InsertPosting(
+func (r *PostingRepository) insertPosting(
 	ctx context.Context, postingID, transactionID, tenant string, account model.Account, delta int64,
 ) error {
 	if err := postgrex.Exec(ctx, r.statements, insertPosting, postingID, tenant, account.ID,
@@ -142,4 +142,24 @@ func (r *PostingRepository) InsertPosting(
 	}
 
 	return postgrex.Exec(ctx, r.statements, updateBalance, account.ID, account.Balance+delta, account.Sequence+1)
+}
+
+func (r *PostingRepository) Record(
+	ctx context.Context, req model.Request, outcome model.Outcome, source, destination model.Account,
+	debitID, creditID string,
+) error {
+	if err := r.insertTransaction(ctx, req, outcome); err != nil {
+		return err
+	}
+	if err := r.insertPosting(
+		ctx,
+		debitID,
+		outcome.TransactionID,
+		req.TenantID,
+		source,
+		-req.Command.AmountMinor,
+	); err != nil {
+		return err
+	}
+	return r.insertPosting(ctx, creditID, outcome.TransactionID, req.TenantID, destination, req.Command.AmountMinor)
 }

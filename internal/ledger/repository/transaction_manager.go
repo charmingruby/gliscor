@@ -5,8 +5,10 @@ import (
 	"database/sql/driver"
 	"errors"
 	"io"
+	"math/rand/v2"
 	"net"
 	"strings"
+	"time"
 
 	"github.com/charmingruby/erebor/store/postgrex"
 	"github.com/jmoiron/sqlx"
@@ -27,7 +29,23 @@ func NewTransactionManager(db *sqlx.DB) *TransactionManager {
 	return &TransactionManager{db: db}
 }
 
+// Transact retries serialization failures. Its callback may run more than once.
 func (m *TransactionManager) Transact(ctx context.Context, fn func(*PostingRepository) error) error {
+	for attempt := 0; ; attempt++ {
+		err := m.transact(ctx, fn)
+		if !isSerializationFailure(err) || attempt == 3 {
+			return err
+		}
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Duration(1+rand.IntN(10<<attempt)) * time.Millisecond):
+		}
+	}
+}
+
+func (m *TransactionManager) transact(ctx context.Context, fn func(*PostingRepository) error) error {
 	readyToCommit := false
 	err := postgrex.RunInTx(ctx, m.db, func(tx *sqlx.Tx) error {
 		// Erebor opens with default isolation. Set it before the first query.
@@ -55,7 +73,7 @@ func (m *TransactionManager) Transact(ctx context.Context, fn func(*PostingRepos
 	return err
 }
 
-func IsSerializationFailure(err error) bool {
+func isSerializationFailure(err error) bool {
 	state, ok := errors.AsType[sqlStateError](err)
 	return ok && state.SQLState() == "40001"
 }
@@ -64,8 +82,8 @@ func IsUnavailable(err error) bool {
 	state, ok := errors.AsType[sqlStateError](err)
 	_, networkError := errors.AsType[net.Error](err)
 	return networkError || errors.Is(err, io.EOF) || errors.Is(err, ErrCommitUncertain) ||
-		errors.Is(err, context.DeadlineExceeded) ||
-		(ok && (IsSerializationFailure(err) || state.SQLState() == "57P01" ||
+		errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
+		(ok && (isSerializationFailure(err) || state.SQLState() == "57P01" ||
 			strings.HasPrefix(state.SQLState(), "08"))) ||
 		errors.Is(err, driver.ErrBadConn)
 }
