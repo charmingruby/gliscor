@@ -55,15 +55,6 @@ func run() error {
 		}
 	}()
 
-	if len(os.Args) > 1 {
-		err := operation(ctx, db, os.Args[1:])
-		if err != nil {
-			log.Error("ledger operation failed", "error", err)
-		}
-
-		return err
-	}
-
 	srv, router := httpx.NewServer(cfg.Port)
 	ledger.New(router, db)
 

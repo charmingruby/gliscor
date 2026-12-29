@@ -13,7 +13,7 @@ VALUES ('opening', 'demo', 'BRL', true),
        ('bob', 'demo', 'BRL', false);
 ```
 
-Open Alice's balance from the Ledger's internal command before sending a transfer.
+Open Alice's balance from the Ledger support CLI before sending a transfer.
 
 ```sh
 task ledger:open TENANT=demo KEY=seed-alice COUNTERPARTY=opening ACCOUNT=alice ASSET=BRL AMOUNT=10000
@@ -25,6 +25,8 @@ curl -i http://localhost:8000/transactions \
   -H 'Idempotency-Key: transfer-1' \
   -d '{"type":"transfer","source_account_id":"alice","destination_account_id":"bob","asset":"BRL","amount_minor":3500}'
 ```
+
+The `open` operation runs through the Cobra command in `cmd/ledger-cli`. `task ledger:open` loads the same local database configuration as the HTTP service.
 
 Retry a transient or uncertain result with the same idempotency key and command. A definitive refusal is recorded and replayed. Reusing the key with different command data returns 409. The tenant and client headers scope the request within the lab.
 
