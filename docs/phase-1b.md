@@ -2,6 +2,8 @@
 
 Start the local infrastructure with `task compose`, apply the Ledger migrations on port 55432, and run `task ledger`. Kong's local proxy is on port 8000.
 
+Each financial table has its own migration. If you applied the earlier combined migration 004, running the current migrations advances the version without recreating those tables or resetting their data.
+
 For a local example, provision accounts at zero on the primary.
 
 ```sql

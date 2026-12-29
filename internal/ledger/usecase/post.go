@@ -84,7 +84,7 @@ func apply(
 ) (model.Outcome, error) {
 	cmd := req.Command
 	if cmd.SourceAccountID == cmd.DestinationAccountID {
-		return model.Outcome{Code: "invalid_command"}, nil
+		return model.Outcome{Code: model.ErrInvalidCommand.Error()}, nil
 	}
 
 	accounts, err := repo.LockAccounts(ctx, req.TenantID, cmd)
@@ -99,8 +99,8 @@ func apply(
 	if destination.ID == cmd.SourceAccountID {
 		source, destination = destination, source
 	}
-	if code := cmd.Decline(source, destination); code != "" {
-		return model.Outcome{Code: code}, nil
+	if err := cmd.Decline(source, destination); err != nil {
+		return model.Outcome{Code: err.Error()}, nil //nolint:nilerr // Commit the refusal.
 	}
 
 	now := time.Now().UTC().Truncate(time.Microsecond)
