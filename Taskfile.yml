@@ -26,29 +26,6 @@ tasks:
     dir: cmd/ledger
     cmd: go run ../cli {{range .CLI_ARGS_LIST}}{{shellQuote .}} {{end}}
 
-  ledger:open:
-    desc: Post an opening balance from the Ledger counterparty
-    dir: cmd/ledger
-    requires:
-      vars: [TENANT, KEY, COUNTERPARTY, ACCOUNT, ASSET, AMOUNT]
-    env:
-      OPEN_TENANT: "{{.TENANT}}"
-      OPEN_KEY: "{{.KEY}}"
-      OPEN_COUNTERPARTY: "{{.COUNTERPARTY}}"
-      OPEN_ACCOUNT: "{{.ACCOUNT}}"
-      OPEN_ASSET: "{{.ASSET}}"
-      OPEN_AMOUNT: "{{.AMOUNT}}"
-    cmd: go run ../cli open "$OPEN_TENANT" "$OPEN_ACCOUNT" "$OPEN_AMOUNT" --key "$OPEN_KEY" --counterparty "$OPEN_COUNTERPARTY" --asset "$OPEN_ASSET"
-
-  api:seed:
-    desc: Prepare local accounts for the Hurl scenarios
-    dir: cmd/ledger
-    requires:
-      vars: [RUN_ID]
-    env:
-      API_RUN_ID: "{{.RUN_ID}}"
-    cmd: go run ../cli seed "$API_RUN_ID"
-
   projector:
     desc: Run Projector on the host
     dir: cmd/projector
