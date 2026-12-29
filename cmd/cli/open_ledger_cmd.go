@@ -2,10 +2,8 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strconv"
-	"strings"
 
 	"github.com/charmingruby/erebor/store/postgrex"
 	"github.com/spf13/cobra"
@@ -33,23 +31,14 @@ func openLedgerCmd() *cobra.Command {
 }
 
 func open(command *cobra.Command, args []string, key, asset, counterparty string) error {
-	tenant, account := strings.TrimSpace(args[0]), strings.TrimSpace(args[1])
-	key = strings.TrimSpace(key)
-	asset = strings.ToUpper(strings.TrimSpace(asset))
-	counterparty = strings.TrimSpace(counterparty)
-	if key == "" {
-		return errors.New("an idempotency key is required (--key)")
-	}
-	if tenant == "" || account == "" || asset == "" {
-		return errors.New("tenant, account and asset must be non-empty")
-	}
+	tenant, account := args[0], args[1]
 	if counterparty == "" {
 		counterparty = tenant + "-opening"
 	}
 
 	amount, err := strconv.ParseInt(args[2], 10, 64)
-	if err != nil || amount <= 0 {
-		return errors.New("amount must be a positive integer")
+	if err != nil {
+		return err
 	}
 
 	cfg, err := config.LoadLedger()

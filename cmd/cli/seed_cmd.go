@@ -1,17 +1,13 @@
 package main
 
 import (
-	"errors"
 	"fmt"
-	"regexp"
 
 	"github.com/charmingruby/erebor/store/postgrex"
 	"github.com/spf13/cobra"
 
 	"github.com/charmingruby/gliscor/config"
 )
-
-var runIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,80}$`)
 
 func seedCmd() *cobra.Command {
 	return &cobra.Command{
@@ -24,9 +20,6 @@ func seedCmd() *cobra.Command {
 
 func seed(command *cobra.Command, args []string) error {
 	runID := args[0]
-	if !runIDPattern.MatchString(runID) {
-		return errors.New("run ID must contain 1 to 80 letters, digits, hyphens or underscores")
-	}
 
 	cfg, err := config.LoadLedger()
 	if err != nil {
