@@ -30,4 +30,4 @@ Retry a transient or uncertain result with the same idempotency key and command.
 
 Transient database errors and uncertain commits return 503. Unexpected internal errors use the shared Lab error response.
 
-Run `task ledger:verify` against the primary to verify balanced transactions, balances and contiguous posting sequences. It exits with an error on discrepancies. Financial CDC starts in phase 3A.
+Financial CDC starts in phase 3A.

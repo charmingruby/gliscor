@@ -23,8 +23,6 @@ func TestPosting(t *testing.T) {
 		('destination','tenant','BRL',false)`)
 	require.NoError(t, err)
 
-	repo, err := repository.NewPostingRepository(db)
-	require.NoError(t, err)
 	uc := usecase.New(repository.NewTransactionManager(db))
 	req := model.Request{TenantID: "tenant", ClientID: "client", Key: "open",
 		Command: model.Command{Type: model.Opening, SourceAccountID: "opening",
@@ -88,7 +86,6 @@ func TestPosting(t *testing.T) {
 	}
 	require.Equal(t, 1, successes)
 	require.Equal(t, 1, declines)
-	require.NoError(t, repo.Verify(ctx))
 
 	_, err = db.ExecContext(ctx, "ALTER TABLE posting ADD CONSTRAINT reject_credit CHECK (amount_minor <> 10)")
 	require.NoError(t, err)
@@ -100,7 +97,6 @@ func TestPosting(t *testing.T) {
 	req.Command.AmountMinor = 10
 	_, err = uc.Post(ctx, req)
 	require.Error(t, err)
-	require.NoError(t, repo.Verify(ctx))
 
 	var claims int
 	require.NoError(t, db.GetContext(ctx, &claims, "SELECT count(*) FROM idempotency WHERE idempotency_key='rollback'"))
@@ -110,12 +106,18 @@ func TestPosting(t *testing.T) {
 	require.NoError(t, db.GetContext(ctx, &entries, "SELECT count(*) FROM posting"))
 	require.Equal(t, 4, entries)
 
-	_, err = db.ExecContext(
-		ctx,
-		`UPDATE accounts SET posted_balance_minor=21, available_balance_minor=21 WHERE id='source'`,
-	)
-	require.NoError(t, err)
-	require.ErrorIs(t, repo.Verify(ctx), repository.ErrJournalMismatch)
+	var balances []int64
+	require.NoError(t, db.SelectContext(
+		ctx, &balances, "SELECT available_balance_minor FROM accounts ORDER BY id",
+	))
+	require.Equal(t, []int64{80, -100, 20}, balances)
+
+	var unbalanced int
+	require.NoError(t, db.GetContext(ctx, &unbalanced, `
+		SELECT count(*) FROM (
+			SELECT transaction_id FROM posting GROUP BY transaction_id HAVING count(*) <> 2 OR sum(amount_minor) <> 0
+		) AS invalid_transfers`))
+	require.Zero(t, unbalanced)
 }
 
 func TestConcurrentReplayUsesOnePosting(t *testing.T) {

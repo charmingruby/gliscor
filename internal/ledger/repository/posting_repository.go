@@ -21,7 +21,6 @@ const (
 	insertTransaction = "insertTransaction"
 	insertPosting     = "insertPosting"
 	updateBalance     = "updateBalance"
-	verifyJournal     = "verifyJournal"
 )
 
 func NewPostingRepository(db postgrex.Querier) (*PostingRepository, error) {
@@ -43,27 +42,6 @@ func NewPostingRepository(db postgrex.Querier) (*PostingRepository, error) {
 		VALUES ($1,$2,$3,$4,$5,$6,$7)`,
 		updateBalance: `UPDATE accounts
 		SET posted_balance_minor=$2, available_balance_minor=$2, last_seq=$3 WHERE id=$1`,
-		verifyJournal: `
-		WITH account_totals AS (
-		    SELECT account_id, sum(amount_minor) AS balance, count(*) AS sequence,
-		           max(account_seq) AS max_sequence
-		    FROM posting GROUP BY account_id
-		), transaction_totals AS (
-		    SELECT transaction_id, asset, sum(amount_minor) AS balance, count(*) AS entries
-		    FROM posting GROUP BY transaction_id, asset
-		)
-		SELECT EXISTS (
-		    SELECT 1 FROM accounts a LEFT JOIN account_totals p ON p.account_id=a.id
-		    WHERE a.posted_balance_minor <> coalesce(p.balance,0)
-		       OR a.available_balance_minor <> coalesce(p.balance,0)
-		       OR a.last_seq <> coalesce(p.sequence,0)
-		       OR a.last_seq <> coalesce(p.max_sequence,0)
-		) OR EXISTS (
-		    SELECT 1 FROM transactions t
-		    LEFT JOIN transaction_totals p ON p.transaction_id=t.id
-		    GROUP BY t.id
-		    HAVING count(p.asset) <> 1 OR bool_or(p.balance <> 0 OR p.entries < 2)
-		) AS mismatch`,
 	})
 	if err != nil {
 		return nil, err
