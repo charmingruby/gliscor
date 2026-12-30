@@ -12,3 +12,5 @@ CREATE TABLE transactions (
 
 CREATE INDEX transactions_reversal_original_idx ON transactions (tenant_id, original_transaction_id)
     WHERE type = 'reversal';
+
+CREATE INDEX transactions_tenant_committed_at_idx ON transactions (tenant_id, committed_at DESC, id DESC);
