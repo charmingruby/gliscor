@@ -8,17 +8,20 @@ import (
 type CommandType string
 
 const (
-	Transfer CommandType = "transfer"
-	Opening  CommandType = "opening"
+	Transfer   CommandType = "transfer"
+	Opening    CommandType = "opening"
+	Adjustment CommandType = "adjustment"
+	Reversal   CommandType = "reversal"
 )
 
 type Command struct {
-	Type                 CommandType `json:"type"`
-	SourceAccountID      string      `json:"source_account_id"`
-	DestinationAccountID string      `json:"destination_account_id"`
-	Asset                string      `json:"asset"`
-	BusinessReference    string      `json:"business_reference,omitempty"`
-	AmountMinor          int64       `json:"amount_minor"`
+	Type                  CommandType `json:"type"`
+	SourceAccountID       string      `json:"source_account_id"`
+	DestinationAccountID  string      `json:"destination_account_id"`
+	Asset                 string      `json:"asset"`
+	BusinessReference     string      `json:"business_reference,omitempty"`
+	OriginalTransactionID string      `json:"original_transaction_id,omitempty"`
+	AmountMinor           int64       `json:"amount_minor"`
 }
 
 var (
@@ -31,13 +34,18 @@ var (
 )
 
 func (t CommandType) Valid() bool {
-	return t == Transfer || t == Opening
+	return t == Transfer || t == Opening || t == Adjustment || t == Reversal
 }
-func (cmd Command) Decline(source, destination Account) error {
+
+func (cmd Command) DeclineCode(source, destination Account) string {
 	if err := cmd.validateAccounts(source, destination); err != nil {
-		return err
+		return err.Error()
 	}
-	return cmd.validateBalances(source, destination)
+	if err := cmd.validateBalances(source, destination); err != nil {
+		return err.Error()
+	}
+
+	return ""
 }
 
 func (cmd Command) validateAccounts(source, destination Account) error {
@@ -46,13 +54,27 @@ func (cmd Command) validateAccounts(source, destination Account) error {
 		return ErrInvalidCommand
 	case source.Asset != cmd.Asset || destination.Asset != cmd.Asset:
 		return ErrAssetMismatch
-	case destination.Counterparty || source.Counterparty != (cmd.Type == Opening):
-		return ErrInvalidAccount
-	case cmd.Type == Opening && destination.Sequence != 0:
-		return ErrAccountAlreadyOpened
-	default:
-		return nil
 	}
+
+	switch cmd.Type {
+	case Opening:
+		if !source.Counterparty || destination.Counterparty {
+			return ErrInvalidAccount
+		}
+		if destination.Sequence != 0 {
+			return ErrAccountAlreadyOpened
+		}
+	case Adjustment:
+		if source.Counterparty == destination.Counterparty {
+			return ErrInvalidAccount
+		}
+	case Transfer, Reversal:
+		if source.Counterparty || destination.Counterparty {
+			return ErrInvalidAccount
+		}
+	}
+
+	return nil
 }
 
 func (cmd Command) validateBalances(source, destination Account) error {

@@ -5,6 +5,7 @@ CREATE TABLE accounts (
     opening_counterparty boolean NOT NULL DEFAULT false,
     posted_balance_minor bigint NOT NULL DEFAULT 0,
     available_balance_minor bigint NOT NULL DEFAULT 0,
+    daily_debit_limit_minor bigint CHECK (daily_debit_limit_minor >= 0),
     last_seq bigint NOT NULL DEFAULT 0 CHECK (last_seq >= 0),
     UNIQUE (tenant_id, id, asset),
     CHECK (posted_balance_minor = available_balance_minor),

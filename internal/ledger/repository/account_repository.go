@@ -18,7 +18,7 @@ const (
 )
 
 var accountQueries = map[string]string{
-	lockAccounts: `SELECT id, asset, available_balance_minor, last_seq, opening_counterparty
+	lockAccounts: `SELECT id, asset, available_balance_minor, last_seq, opening_counterparty, daily_debit_limit_minor
 		FROM accounts WHERE tenant_id=$1 AND id IN ($2, $3)
 		ORDER BY id FOR UPDATE`,
 	updateBalance: `UPDATE accounts

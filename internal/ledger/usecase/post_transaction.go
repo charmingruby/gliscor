@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"math/big"
 	"time"
 
 	"github.com/charmingruby/gliscor/internal/ledger/model"
@@ -14,8 +15,22 @@ import (
 	"github.com/charmingruby/gliscor/internal/shared/customerr"
 )
 
-func (u *Usecase) PostTransaction(ctx context.Context, request model.Request) (model.Outcome, error) {
-	commandJSON, err := json.Marshal(request.Command)
+type PostTransactionInput struct {
+	TenantID       string
+	ClientID       string
+	IdempotencyKey string
+	Command        model.Command
+}
+
+type postingDecision struct {
+	postedAt    time.Time
+	declineCode string
+	source      model.Account
+	destination model.Account
+}
+
+func (u *Usecase) PostTransaction(ctx context.Context, input PostTransactionInput) (model.Outcome, error) {
+	commandJSON, err := json.Marshal(input.Command)
 	if err != nil {
 		return model.Outcome{}, customerr.Internal("encode posting command", err)
 	}
@@ -25,20 +40,31 @@ func (u *Usecase) PostTransaction(ctx context.Context, request model.Request) (m
 	debitID, creditID := core.NewID(), core.NewID()
 
 	var outcome model.Outcome
-	err = u.tx.Transact(ctx, func(tx repository.Transaction) error {
-		claimed, err := tx.Idempotency.Claim(ctx, request, claimID, hash[:])
+	err = u.txManager.Transact(ctx, func(tx repository.Transaction) error {
+		claimed, err := tx.Idempotency.Claim(
+			ctx, input.TenantID, input.ClientID, input.IdempotencyKey, claimID, hash[:],
+		)
 		if err != nil {
 			return err
 		}
 		if !claimed {
-			outcome, err = u.replayTransaction(ctx, tx.Idempotency, request, hash[:])
+			outcome, err = u.replayPostingOutcome(ctx, tx.Idempotency, input, hash[:])
 			return err
 		}
 
-		outcome, err = u.createTransaction(ctx, tx, request, transactionID, debitID, creditID)
+		decision, err := u.evaluatePosting(ctx, tx, input)
 		if err != nil {
 			return err
 		}
+
+		outcome = model.Outcome{Code: decision.declineCode}
+		if decision.declineCode == "" {
+			outcome, err = u.recordPosting(ctx, tx, input, decision, transactionID, debitID, creditID)
+			if err != nil {
+				return err
+			}
+		}
+
 		return tx.Idempotency.Finish(ctx, claimID, outcome)
 	})
 	switch {
@@ -51,18 +77,18 @@ func (u *Usecase) PostTransaction(ctx context.Context, request model.Request) (m
 		return model.Outcome{}, customerr.Internal("post transaction", err)
 	case outcome.Code != "":
 		return outcome, customerr.Validation(outcome.Code).WithCode(outcome.Code)
-	default:
-		return outcome, nil
 	}
+
+	return outcome, nil
 }
 
-func (u *Usecase) replayTransaction(
+func (u *Usecase) replayPostingOutcome(
 	ctx context.Context,
-	repo *repository.IdempotencyRepository,
-	request model.Request,
+	idempotencyRepo *repository.IdempotencyRepository,
+	input PostTransactionInput,
 	hash []byte,
 ) (model.Outcome, error) {
-	saved, err := repo.Replay(ctx, request)
+	saved, err := idempotencyRepo.Replay(ctx, input.TenantID, input.ClientID, input.IdempotencyKey)
 	if err != nil {
 		return model.Outcome{}, err
 	}
@@ -75,63 +101,155 @@ func (u *Usecase) replayTransaction(
 	return saved.Outcome, nil
 }
 
-func (u *Usecase) createTransaction(
+func (u *Usecase) evaluatePosting(
 	ctx context.Context,
 	tx repository.Transaction,
-	request model.Request,
-	transactionID, debitID, creditID string,
-) (model.Outcome, error) {
-	command := request.Command
-	if command.SourceAccountID == command.DestinationAccountID {
-		return model.Outcome{Code: model.ErrInvalidCommand.Error()}, nil
+	input PostTransactionInput,
+) (postingDecision, error) {
+	switch input.Command.Type {
+	case model.Transfer:
+		return u.evaluateTransfer(ctx, tx, input)
+	case model.Reversal:
+		return u.evaluateReversal(ctx, tx, input)
+	case model.Adjustment, model.Opening:
+		return u.evaluateAccountPosting(ctx, tx.Accounts, input.TenantID, input.Command)
+	default:
+		return postingDecision{declineCode: model.ErrInvalidCommand.Error()}, nil
+	}
+}
+
+func (u *Usecase) evaluateTransfer(
+	ctx context.Context,
+	tx repository.Transaction,
+	input PostTransactionInput,
+) (postingDecision, error) {
+	decision, err := u.evaluateAccountPosting(ctx, tx.Accounts, input.TenantID, input.Command)
+	if err != nil || decision.declineCode != "" {
+		return decision, err
 	}
 
-	accounts, err := tx.Accounts.Lock(ctx, request.TenantID, command)
+	limit := decision.source.DailyDebitLimitMinor
+	if limit == nil {
+		return decision, nil
+	}
+
+	windowStart := decision.postedAt.Truncate(24 * time.Hour)
+	totalPosted, err := tx.Postings.TransferDebitsTotal(
+		ctx, input.TenantID, decision.source.ID, windowStart, windowStart.AddDate(0, 0, 1),
+	)
 	if err != nil {
-		return model.Outcome{}, err
+		return postingDecision{}, err
+	}
+	projectedTotal := new(big.Int).Add(totalPosted, big.NewInt(input.Command.AmountMinor))
+	if projectedTotal.Cmp(big.NewInt(*limit)) > 0 {
+		return postingDecision{declineCode: "daily_debit_limit_exceeded"}, nil
+	}
+
+	return decision, nil
+}
+
+func (u *Usecase) evaluateReversal(
+	ctx context.Context,
+	tx repository.Transaction,
+	input PostTransactionInput,
+) (postingDecision, error) {
+	command := input.Command
+	original, err := tx.Postings.OriginalTransfer(ctx, input.TenantID, command.OriginalTransactionID)
+	if err != nil {
+		return postingDecision{}, err
+	}
+	if len(original) != 2 {
+		return postingDecision{declineCode: "original_transfer_not_found"}, nil
+	}
+
+	originalDebit, originalCredit := original[0], original[1]
+	reversedAmount, err := tx.Postings.ReversedAmount(ctx, input.TenantID, command.OriginalTransactionID)
+	if err != nil {
+		return postingDecision{}, err
+	}
+
+	remainingAmount := originalCredit.AmountMinor - reversedAmount
+	if command.AmountMinor > remainingAmount {
+		return postingDecision{declineCode: "reversal_exceeds_original"}, nil
+	}
+
+	command.SourceAccountID = originalCredit.AccountID
+	command.DestinationAccountID = originalDebit.AccountID
+	command.Asset = originalCredit.Asset
+
+	return u.evaluateAccountPosting(ctx, tx.Accounts, input.TenantID, command)
+}
+
+func (u *Usecase) evaluateAccountPosting(
+	ctx context.Context,
+	accountRepo *repository.AccountRepository,
+	tenantID string,
+	command model.Command,
+) (postingDecision, error) {
+	if command.SourceAccountID == command.DestinationAccountID {
+		return postingDecision{declineCode: model.ErrInvalidCommand.Error()}, nil
+	}
+
+	accounts, err := accountRepo.Lock(ctx, tenantID, command)
+	if err != nil {
+		return postingDecision{}, err
 	}
 	if len(accounts) != 2 {
-		return model.Outcome{Code: "account_not_found"}, nil
+		return postingDecision{declineCode: "account_not_found"}, nil
 	}
 
 	source, destination := accounts[0], accounts[1]
 	if destination.ID == command.SourceAccountID {
 		source, destination = destination, source
 	}
-	switch decline := command.Decline(source, destination); decline {
-	case nil:
-	default:
-		return model.Outcome{Code: decline.Error()}, nil
+	if code := command.DeclineCode(source, destination); code != "" {
+		return postingDecision{declineCode: code}, nil
 	}
 
-	now := time.Now().UTC().Truncate(time.Microsecond)
+	return postingDecision{
+		source:      source,
+		destination: destination,
+		postedAt:    time.Now().UTC().Truncate(time.Microsecond),
+	}, nil
+}
+
+func (u *Usecase) recordPosting(
+	ctx context.Context,
+	tx repository.Transaction,
+	input PostTransactionInput,
+	decision postingDecision,
+	transactionID, debitID, creditID string,
+) (model.Outcome, error) {
+	source, destination := decision.source, decision.destination
 	outcome := model.Outcome{
 		TransactionID: transactionID,
-		CommittedAt:   &now,
+		CommittedAt:   &decision.postedAt,
 		AccountVersions: map[string]int64{
-			source.ID: source.Sequence + 1, destination.ID: destination.Sequence + 1,
+			source.ID:      source.Sequence + 1,
+			destination.ID: destination.Sequence + 1,
 		},
 	}
 
-	if err := tx.Transactions.Create(ctx, request, outcome); err != nil {
+	if err := tx.Transactions.Create(ctx, input.TenantID, input.Command, outcome); err != nil {
 		return model.Outcome{}, err
 	}
 
+	amount := input.Command.AmountMinor
 	if err := tx.Postings.Create(
-		ctx, debitID, transactionID, request.TenantID, source, -command.AmountMinor,
+		ctx, debitID, transactionID, input.TenantID, source, -amount,
 	); err != nil {
 		return model.Outcome{}, err
 	}
 
-	if err := tx.Accounts.UpdateBalance(ctx, source, -command.AmountMinor); err != nil {
+	if err := tx.Accounts.UpdateBalance(ctx, source, -amount); err != nil {
 		return model.Outcome{}, err
 	}
 
 	if err := tx.Postings.Create(
-		ctx, creditID, transactionID, request.TenantID, destination, command.AmountMinor,
+		ctx, creditID, transactionID, input.TenantID, destination, amount,
 	); err != nil {
 		return model.Outcome{}, err
 	}
 
-	return outcome, tx.Accounts.UpdateBalance(ctx, destination, command.AmountMinor)
+	return outcome, tx.Accounts.UpdateBalance(ctx, destination, amount)
 }
