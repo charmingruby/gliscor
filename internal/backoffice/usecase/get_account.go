@@ -8,7 +8,7 @@ import (
 )
 
 func (u *Usecase) GetAccount(ctx context.Context, tenantID, accountID string) (*model.Account, error) {
-	account, err := u.accounts.Find(ctx, tenantID, accountID)
+	account, err := u.accountRepo.Find(ctx, tenantID, accountID)
 	if err != nil {
 		return nil, customerr.Internal("get account", err)
 	}

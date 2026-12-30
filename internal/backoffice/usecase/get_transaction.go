@@ -8,7 +8,7 @@ import (
 )
 
 func (u *Usecase) GetTransaction(ctx context.Context, tenantID, transactionID string) (*model.Transaction, error) {
-	transaction, err := u.transactions.Find(ctx, tenantID, transactionID)
+	transaction, err := u.transactionRepo.Find(ctx, tenantID, transactionID)
 	if err != nil {
 		return nil, customerr.Internal("get transaction", err)
 	}

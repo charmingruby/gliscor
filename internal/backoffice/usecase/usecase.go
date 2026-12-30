@@ -3,13 +3,13 @@ package usecase
 import "github.com/charmingruby/gliscor/internal/backoffice/repository"
 
 type Usecase struct {
-	accounts     *repository.AccountRepository
-	transactions *repository.TransactionRepository
+	accountRepo     *repository.AccountRepository
+	transactionRepo *repository.TransactionRepository
 }
 
 func New(
-	accounts *repository.AccountRepository,
-	transactions *repository.TransactionRepository,
+	accountRepo *repository.AccountRepository,
+	transactionRepo *repository.TransactionRepository,
 ) *Usecase {
-	return &Usecase{accounts: accounts, transactions: transactions}
+	return &Usecase{accountRepo: accountRepo, transactionRepo: transactionRepo}
 }

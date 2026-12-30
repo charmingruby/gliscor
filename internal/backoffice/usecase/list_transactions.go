@@ -16,7 +16,7 @@ func (u *Usecase) ListTransactions(
 	ctx context.Context,
 	filter model.TransactionFilter,
 ) (*ListTransactionsOutput, error) {
-	transactions, err := u.transactions.List(ctx, filter)
+	transactions, err := u.transactionRepo.List(ctx, filter)
 	if err != nil {
 		return nil, customerr.Internal("list transactions", err)
 	}

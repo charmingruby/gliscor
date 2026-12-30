@@ -10,16 +10,16 @@ import (
 )
 
 func New(router chi.Router, db postgrex.Querier) error {
-	accounts, err := repository.NewAccountRepository(db)
+	accountRepo, err := repository.NewAccountRepository(db)
 	if err != nil {
 		return err
 	}
 
-	transactions, err := repository.NewTransactionRepository(db)
+	transactionRepo, err := repository.NewTransactionRepository(db)
 	if err != nil {
 		return err
 	}
 
-	endpoint.New(router, usecase.New(accounts, transactions))
+	endpoint.New(router, usecase.New(accountRepo, transactionRepo))
 	return nil
 }
