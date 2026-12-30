@@ -35,3 +35,4 @@ The [Backoffice Hurl calls](api/backoffice) use the private Kong proxy at `http:
 - [Lab documentation](https://github.com/charmingruby/qwer/blob/main/docs/lab/README.md)
 - [Financial posting](docs/phase-1b.md)
 - [Backoffice operational reads](docs/phase-1c.md)
+- [Financial rules](docs/phase-2.md)

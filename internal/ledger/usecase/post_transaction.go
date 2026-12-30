@@ -82,6 +82,28 @@ func (u *Usecase) createTransaction(
 	transactionID, debitID, creditID string,
 ) (model.Outcome, error) {
 	command := request.Command
+	if command.Type == model.Reversal {
+		original, err := tx.Postings.OriginalTransfer(ctx, request.TenantID, command.OriginalTransactionID)
+		if err != nil {
+			return model.Outcome{}, err
+		}
+		if len(original) != 2 {
+			return model.Outcome{Code: "original_transfer_not_found"}, nil
+		}
+
+		reversed, err := tx.Postings.ReversedAmount(ctx, request.TenantID, command.OriginalTransactionID)
+		if err != nil {
+			return model.Outcome{}, err
+		}
+		if command.AmountMinor > original[1].AmountMinor-reversed {
+			return model.Outcome{Code: "reversal_exceeds_original"}, nil
+		}
+
+		command.SourceAccountID = original[1].AccountID
+		command.DestinationAccountID = original[0].AccountID
+		command.Asset = original[1].Asset
+	}
+
 	if command.SourceAccountID == command.DestinationAccountID {
 		return model.Outcome{Code: model.ErrInvalidCommand.Error()}, nil
 	}
@@ -105,6 +127,18 @@ func (u *Usecase) createTransaction(
 	}
 
 	now := time.Now().UTC().Truncate(time.Microsecond)
+	if command.Type == model.Transfer && source.DailyDebitLimitMinor != nil {
+		exceeded, err := tx.Postings.ExceedsDailyDebitLimit(
+			ctx, request.TenantID, source.ID, now.Truncate(24*time.Hour),
+			command.AmountMinor, *source.DailyDebitLimitMinor,
+		)
+		if err != nil {
+			return model.Outcome{}, err
+		}
+		if exceeded {
+			return model.Outcome{Code: "daily_debit_limit_exceeded"}, nil
+		}
+	}
 	outcome := model.Outcome{
 		TransactionID: transactionID,
 		CommittedAt:   &now,

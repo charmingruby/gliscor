@@ -8,17 +8,20 @@ import (
 type CommandType string
 
 const (
-	Transfer CommandType = "transfer"
-	Opening  CommandType = "opening"
+	Transfer   CommandType = "transfer"
+	Opening    CommandType = "opening"
+	Adjustment CommandType = "adjustment"
+	Reversal   CommandType = "reversal"
 )
 
 type Command struct {
-	Type                 CommandType `json:"type"`
-	SourceAccountID      string      `json:"source_account_id"`
-	DestinationAccountID string      `json:"destination_account_id"`
-	Asset                string      `json:"asset"`
-	BusinessReference    string      `json:"business_reference,omitempty"`
-	AmountMinor          int64       `json:"amount_minor"`
+	Type                  CommandType `json:"type"`
+	SourceAccountID       string      `json:"source_account_id"`
+	DestinationAccountID  string      `json:"destination_account_id"`
+	Asset                 string      `json:"asset"`
+	BusinessReference     string      `json:"business_reference,omitempty"`
+	OriginalTransactionID string      `json:"original_transaction_id,omitempty"`
+	AmountMinor           int64       `json:"amount_minor"`
 }
 
 var (
@@ -31,7 +34,7 @@ var (
 )
 
 func (t CommandType) Valid() bool {
-	return t == Transfer || t == Opening
+	return t == Transfer || t == Opening || t == Adjustment || t == Reversal
 }
 func (cmd Command) Decline(source, destination Account) error {
 	if err := cmd.validateAccounts(source, destination); err != nil {
@@ -46,7 +49,9 @@ func (cmd Command) validateAccounts(source, destination Account) error {
 		return ErrInvalidCommand
 	case source.Asset != cmd.Asset || destination.Asset != cmd.Asset:
 		return ErrAssetMismatch
-	case destination.Counterparty || source.Counterparty != (cmd.Type == Opening):
+	case cmd.Type == Adjustment && source.Counterparty == destination.Counterparty:
+		return ErrInvalidAccount
+	case cmd.Type != Adjustment && (destination.Counterparty || source.Counterparty != (cmd.Type == Opening)):
 		return ErrInvalidAccount
 	case cmd.Type == Opening && destination.Sequence != 0:
 		return ErrAccountAlreadyOpened
