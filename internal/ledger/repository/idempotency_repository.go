@@ -40,9 +40,13 @@ func NewIdempotencyRepository(db postgrex.Querier) (*IdempotencyRepository, erro
 	return &IdempotencyRepository{statements: statements}, nil
 }
 
-func (r *IdempotencyRepository) Claim(ctx context.Context, req model.Request, id string, hash []byte) (bool, error) {
+func (r *IdempotencyRepository) Claim(
+	ctx context.Context,
+	tenantID, clientID, key, id string,
+	hash []byte,
+) (bool, error) {
 	claimed, err := postgrex.ExecReturning[bool](
-		ctx, r.statements, claimKey, id, req.TenantID, req.ClientID, req.Key, hash,
+		ctx, r.statements, claimKey, id, tenantID, clientID, key, hash,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
@@ -60,8 +64,8 @@ type Replay struct {
 	Hash    []byte
 }
 
-func (r *IdempotencyRepository) Replay(ctx context.Context, req model.Request) (*Replay, error) {
-	row, err := postgrex.One[storedOutcome](ctx, r.statements, readOutcome, req.TenantID, req.ClientID, req.Key)
+func (r *IdempotencyRepository) Replay(ctx context.Context, tenantID, clientID, key string) (*Replay, error) {
+	row, err := postgrex.One[storedOutcome](ctx, r.statements, readOutcome, tenantID, clientID, key)
 	if err != nil || row == nil {
 		return nil, err
 	}

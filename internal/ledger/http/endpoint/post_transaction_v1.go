@@ -6,6 +6,7 @@ import (
 	"github.com/charmingruby/erebor/httpx"
 
 	"github.com/charmingruby/gliscor/internal/ledger/model"
+	"github.com/charmingruby/gliscor/internal/ledger/usecase"
 	"github.com/charmingruby/gliscor/internal/shared/customerr"
 )
 
@@ -25,10 +26,10 @@ func (e *Endpoint) PostTransactionV1(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	outcome, err := e.uc.PostTransaction(r.Context(), model.Request{
-		TenantID: r.Header.Get("X-Tenant-ID"),
-		ClientID: r.Header.Get("X-Client-ID"),
-		Key:      r.Header.Get("Idempotency-Key"),
+	outcome, err := e.uc.PostTransaction(r.Context(), usecase.PostTransactionInput{
+		TenantID:       r.Header.Get("X-Tenant-ID"),
+		ClientID:       r.Header.Get("X-Client-ID"),
+		IdempotencyKey: r.Header.Get("Idempotency-Key"),
 		Command: model.Command{
 			Type:                  model.CommandType(body.Type),
 			OriginalTransactionID: body.OriginalTransactionID,

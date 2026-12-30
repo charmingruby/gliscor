@@ -29,7 +29,12 @@ func NewTransactionRepository(db postgrex.Querier) (*TransactionRepository, erro
 	return &TransactionRepository{statements: statements}, nil
 }
 
-func (r *TransactionRepository) Create(ctx context.Context, req model.Request, outcome model.Outcome) error {
-	return postgrex.Exec(ctx, r.statements, insertTransaction, outcome.TransactionID, req.TenantID, req.Command.Type,
-		req.Command.BusinessReference, outcome.CommittedAt, req.Command.OriginalTransactionID)
+func (r *TransactionRepository) Create(
+	ctx context.Context,
+	tenantID string,
+	command model.Command,
+	outcome model.Outcome,
+) error {
+	return postgrex.Exec(ctx, r.statements, insertTransaction, outcome.TransactionID, tenantID, command.Type,
+		command.BusinessReference, outcome.CommittedAt, command.OriginalTransactionID)
 }

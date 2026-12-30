@@ -14,8 +14,15 @@ import (
 	"github.com/charmingruby/gliscor/internal/shared/customerr"
 )
 
-func (u *Usecase) PostTransaction(ctx context.Context, request model.Request) (model.Outcome, error) {
-	commandJSON, err := json.Marshal(request.Command)
+type PostTransactionInput struct {
+	TenantID       string
+	ClientID       string
+	IdempotencyKey string
+	Command        model.Command
+}
+
+func (u *Usecase) PostTransaction(ctx context.Context, input PostTransactionInput) (model.Outcome, error) {
+	commandJSON, err := json.Marshal(input.Command)
 	if err != nil {
 		return model.Outcome{}, customerr.Internal("encode posting command", err)
 	}
@@ -26,24 +33,26 @@ func (u *Usecase) PostTransaction(ctx context.Context, request model.Request) (m
 
 	var outcome model.Outcome
 	err = u.txManager.Transact(ctx, func(tx repository.Transaction) error {
-		claimed, err := tx.Idempotency.Claim(ctx, request, claimID, hash[:])
+		claimed, err := tx.Idempotency.Claim(
+			ctx, input.TenantID, input.ClientID, input.IdempotencyKey, claimID, hash[:],
+		)
 		if err != nil {
 			return err
 		}
 		if !claimed {
-			outcome, err = u.replayPostingOutcome(ctx, tx.Idempotency, request, hash[:])
+			outcome, err = u.replayPostingOutcome(ctx, tx.Idempotency, input, hash[:])
 			return err
 		}
 
-		postingRequest := request
-		declineCode, err := u.resolvePostingCommand(ctx, tx.Postings, request.TenantID, &postingRequest.Command)
+		command := input.Command
+		declineCode, err := u.resolvePostingCommand(ctx, tx.Postings, input.TenantID, &command)
 		if err != nil {
 			return err
 		}
 
 		outcome = model.Outcome{Code: declineCode}
 		if declineCode == "" {
-			outcome, err = u.postMovement(ctx, tx, postingRequest, transactionID, debitID, creditID)
+			outcome, err = u.postMovement(ctx, tx, input.TenantID, command, transactionID, debitID, creditID)
 			if err != nil {
 				return err
 			}
@@ -69,10 +78,10 @@ func (u *Usecase) PostTransaction(ctx context.Context, request model.Request) (m
 func (u *Usecase) replayPostingOutcome(
 	ctx context.Context,
 	idempotencyRepo *repository.IdempotencyRepository,
-	request model.Request,
+	input PostTransactionInput,
 	hash []byte,
 ) (model.Outcome, error) {
-	saved, err := idempotencyRepo.Replay(ctx, request)
+	saved, err := idempotencyRepo.Replay(ctx, input.TenantID, input.ClientID, input.IdempotencyKey)
 	if err != nil {
 		return model.Outcome{}, err
 	}
@@ -122,15 +131,15 @@ func (u *Usecase) resolvePostingCommand(
 func (u *Usecase) postMovement(
 	ctx context.Context,
 	tx repository.Transaction,
-	request model.Request,
+	tenantID string,
+	command model.Command,
 	transactionID, debitID, creditID string,
 ) (model.Outcome, error) {
-	command := request.Command
 	if command.SourceAccountID == command.DestinationAccountID {
 		return model.Outcome{Code: model.ErrInvalidCommand.Error()}, nil
 	}
 
-	accounts, err := tx.Accounts.Lock(ctx, request.TenantID, command)
+	accounts, err := tx.Accounts.Lock(ctx, tenantID, command)
 	if err != nil {
 		return model.Outcome{}, err
 	}
@@ -147,7 +156,7 @@ func (u *Usecase) postMovement(
 	}
 
 	postedAt := time.Now().UTC().Truncate(time.Microsecond)
-	exceeded, err := u.checkDailyDebitLimit(ctx, tx.Postings, request, source, postedAt)
+	exceeded, err := u.checkDailyDebitLimit(ctx, tx.Postings, tenantID, command, source, postedAt)
 	if err != nil {
 		return model.Outcome{}, err
 	}
@@ -164,41 +173,45 @@ func (u *Usecase) postMovement(
 		},
 	}
 
-	return outcome, u.recordPosting(ctx, tx, request, outcome, source, destination, debitID, creditID)
+	return outcome, u.recordPosting(
+		ctx, tx, tenantID, command, outcome, source, destination, debitID, creditID,
+	)
 }
 
 func (u *Usecase) checkDailyDebitLimit(
 	ctx context.Context,
 	postingRepo *repository.PostingRepository,
-	request model.Request,
+	tenantID string,
+	command model.Command,
 	source model.Account,
 	postedAt time.Time,
 ) (bool, error) {
-	if request.Command.Type != model.Transfer || source.DailyDebitLimitMinor == nil {
+	if command.Type != model.Transfer || source.DailyDebitLimitMinor == nil {
 		return false, nil
 	}
 
 	windowStart := postedAt.Truncate(24 * time.Hour)
 	return postingRepo.ExceedsDailyDebitLimit(
-		ctx, request.TenantID, source.ID, windowStart, request.Command.AmountMinor, *source.DailyDebitLimitMinor,
+		ctx, tenantID, source.ID, windowStart, command.AmountMinor, *source.DailyDebitLimitMinor,
 	)
 }
 
 func (u *Usecase) recordPosting(
 	ctx context.Context,
 	tx repository.Transaction,
-	request model.Request,
+	tenantID string,
+	command model.Command,
 	outcome model.Outcome,
 	source, destination model.Account,
 	debitID, creditID string,
 ) error {
-	if err := tx.Transactions.Create(ctx, request, outcome); err != nil {
+	if err := tx.Transactions.Create(ctx, tenantID, command, outcome); err != nil {
 		return err
 	}
 
-	amount := request.Command.AmountMinor
+	amount := command.AmountMinor
 	if err := tx.Postings.Create(
-		ctx, debitID, outcome.TransactionID, request.TenantID, source, -amount,
+		ctx, debitID, outcome.TransactionID, tenantID, source, -amount,
 	); err != nil {
 		return err
 	}
@@ -208,7 +221,7 @@ func (u *Usecase) recordPosting(
 	}
 
 	if err := tx.Postings.Create(
-		ctx, creditID, outcome.TransactionID, request.TenantID, destination, amount,
+		ctx, creditID, outcome.TransactionID, tenantID, destination, amount,
 	); err != nil {
 		return err
 	}
