@@ -15,24 +15,24 @@ const (
 
 var transactionQueries = map[string]string{
 	findTransaction: `SELECT t.id, t.tenant_id, t.type, t.business_reference, t.committed_at, t.original_transaction_id,
-		(SELECT COALESCE(jsonb_agg(to_jsonb(p) ORDER BY p.account_id, p.account_seq), '[]'::jsonb)
-		 FROM (
-			SELECT id, account_id, account_seq, asset, amount_minor
-			FROM posting WHERE tenant_id = t.tenant_id AND transaction_id = t.id
-		 ) p) AS postings
+		(SELECT COALESCE(jsonb_agg(jsonb_build_object(
+			'id', p.id, 'account_id', p.account_id, 'account_seq', p.account_seq,
+			'asset', p.asset, 'amount_minor', p.amount_minor
+		) ORDER BY p.account_id, p.account_seq), '[]'::jsonb)
+		FROM posting p WHERE p.tenant_id = t.tenant_id AND p.transaction_id = t.id) AS postings
 		FROM transactions t WHERE t.tenant_id = $1 AND t.id = $2`,
 	listTransactions: `SELECT t.id, t.tenant_id, t.type, t.business_reference, t.committed_at, t.original_transaction_id
 		FROM transactions t
 		WHERE t.tenant_id = $1
+			AND t.committed_at >= COALESCE($4::timestamptz, '-infinity')
+			AND t.committed_at < COALESCE($5::timestamptz, 'infinity')
+			AND (t.committed_at, t.id) < (CASE WHEN $6 = '' THEN 'infinity'::timestamptz ELSE (
+				SELECT committed_at FROM transactions WHERE tenant_id = $1 AND id = $6
+			) END, $6)
+			AND ($3 = '' OR t.type = $3)
 			AND ($2 = '' OR EXISTS (
 				SELECT 1 FROM posting p
-				WHERE p.tenant_id = t.tenant_id AND p.transaction_id = t.id AND p.account_id = $2
-			))
-			AND ($3 = '' OR t.type = $3)
-			AND ($4::timestamptz IS NULL OR t.committed_at >= $4)
-			AND ($5::timestamptz IS NULL OR t.committed_at < $5)
-			AND ($6 = '' OR (t.committed_at, t.id) < (
-				SELECT c.committed_at, c.id FROM transactions c WHERE c.tenant_id = $1 AND c.id = $6
+				WHERE p.tenant_id = $1 AND p.transaction_id = t.id AND p.account_id = $2
 			))
 		ORDER BY t.committed_at DESC, t.id DESC
 		LIMIT $7`,
