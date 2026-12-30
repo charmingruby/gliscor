@@ -1,0 +1,23 @@
+_format_version: "3.0"
+
+services:
+  - name: ledger
+    url: http://host.docker.internal:4000
+    retries: 0
+    connect_timeout: 2000
+    read_timeout: 9000
+    write_timeout: 9000
+    routes:
+      - name: post-transactions
+        expression: net.dst.port == 8000 && http.method == "POST" && http.path == "/transactions"
+        strip_path: false
+
+  - name: backoffice
+    url: http://host.docker.internal:4002
+    retries: 0
+    connect_timeout: 2000
+    read_timeout: 9000
+    routes:
+      - name: backoffice
+        expression: net.dst.port == 8001 && http.path ^= "/backoffice/"
+        strip_path: false
