@@ -21,4 +21,4 @@ Financial refusals return HTTP 422 with a stable code, including `daily_debit_li
 
 ## Run locally
 
-With the [local stack](../README.md) up, apply the Ledger migrations before starting Ledger and Backoffice. Use the [adjustment request](../api/ledger/post-adjustment-v1.hurl) with the demo accounts. For the [reversal request](../api/ledger/post-reversal-v1.hurl), first [post a transfer](../api/ledger/post-transaction-v1.hurl) and copy its transaction ID into the file.
+Apply the Ledger migrations to a fresh lab database before starting Ledger and Backoffice with the [local stack](../README.md). The phase 2 schema is defined in the initial migrations, so an existing lab database needs a reset or a separate schema upgrade. Use the [adjustment request](../api/ledger/post-adjustment-v1.hurl) with the demo accounts. For the [reversal request](../api/ledger/post-reversal-v1.hurl), first [post a transfer](../api/ledger/post-transaction-v1.hurl) and copy its transaction ID into the file.
