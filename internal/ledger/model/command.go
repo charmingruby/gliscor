@@ -36,11 +36,16 @@ var (
 func (t CommandType) Valid() bool {
 	return t == Transfer || t == Opening || t == Adjustment || t == Reversal
 }
-func (cmd Command) Decline(source, destination Account) error {
+
+func (cmd Command) DeclineCode(source, destination Account) string {
 	if err := cmd.validateAccounts(source, destination); err != nil {
-		return err
+		return err.Error()
 	}
-	return cmd.validateBalances(source, destination)
+	if err := cmd.validateBalances(source, destination); err != nil {
+		return err.Error()
+	}
+
+	return ""
 }
 
 func (cmd Command) validateAccounts(source, destination Account) error {

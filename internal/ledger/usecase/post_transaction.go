@@ -105,16 +105,17 @@ func (u *Usecase) validateAndPost(
 	if destination.ID == command.SourceAccountID {
 		source, destination = destination, source
 	}
-	switch decline := command.Decline(source, destination); decline {
-	case nil:
-	default:
-		return model.Outcome{Code: decline.Error()}, nil
+	if code := command.DeclineCode(source, destination); code != "" {
+		return model.Outcome{Code: code}, nil
 	}
 
 	postedAt := time.Now().UTC().Truncate(time.Microsecond)
-	code, err := u.checkDailyDebitLimit(ctx, tx.Postings, request, source, postedAt)
-	if err != nil || code != "" {
-		return model.Outcome{Code: code}, err
+	exceeded, err := u.checkDailyDebitLimit(ctx, tx.Postings, request, source, postedAt)
+	if err != nil {
+		return model.Outcome{}, err
+	}
+	if exceeded {
+		return model.Outcome{Code: "daily_debit_limit_exceeded"}, nil
 	}
 
 	outcome := model.Outcome{
@@ -135,23 +136,15 @@ func (u *Usecase) checkDailyDebitLimit(
 	request model.Request,
 	source model.Account,
 	postedAt time.Time,
-) (string, error) {
+) (bool, error) {
 	if request.Command.Type != model.Transfer || source.DailyDebitLimitMinor == nil {
-		return "", nil
+		return false, nil
 	}
 
 	windowStart := postedAt.Truncate(24 * time.Hour)
-	exceeded, err := postingRepo.ExceedsDailyDebitLimit(
+	return postingRepo.ExceedsDailyDebitLimit(
 		ctx, request.TenantID, source.ID, windowStart, request.Command.AmountMinor, *source.DailyDebitLimitMinor,
 	)
-	if err != nil {
-		return "", err
-	}
-	if exceeded {
-		return "daily_debit_limit_exceeded", nil
-	}
-
-	return "", nil
 }
 
 func (u *Usecase) recordPosting(
