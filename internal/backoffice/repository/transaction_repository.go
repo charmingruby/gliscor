@@ -14,13 +14,11 @@ const (
 )
 
 var transactionQueries = map[string]string{
-	findTransaction: `SELECT t.id, t.tenant_id, t.type, t.business_reference, t.committed_at, t.original_transaction_id,
-		(SELECT COALESCE(jsonb_agg(jsonb_build_object(
-			'id', p.id, 'account_id', p.account_id, 'account_seq', p.account_seq,
-			'asset', p.asset, 'amount_minor', p.amount_minor
-		) ORDER BY p.account_id, p.account_seq), '[]'::jsonb)
-		FROM posting p WHERE p.tenant_id = t.tenant_id AND p.transaction_id = t.id) AS postings
-		FROM transactions t WHERE t.tenant_id = $1 AND t.id = $2`,
+	findTransaction: `SELECT id, tenant_id, type, business_reference, committed_at, original_transaction_id,
+		(SELECT COALESCE(jsonb_agg(to_jsonb(p) - ARRAY['tenant_id', 'transaction_id']
+			ORDER BY p.account_id, p.account_seq), '[]')
+		 FROM posting p WHERE tenant_id = $1 AND transaction_id = $2) AS postings
+		FROM transactions WHERE tenant_id = $1 AND id = $2`,
 	listTransactions: `SELECT t.id, t.tenant_id, t.type, t.business_reference, t.committed_at, t.original_transaction_id
 		FROM transactions t
 		WHERE t.tenant_id = $1
