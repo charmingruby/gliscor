@@ -1,33 +1,25 @@
 package backoffice
 
 import (
-	"context"
-	"net/http"
-	"time"
-
 	"github.com/charmingruby/erebor/store/postgrex"
 	"github.com/go-chi/chi/v5"
 
+	"github.com/charmingruby/gliscor/internal/backoffice/http/endpoint"
 	"github.com/charmingruby/gliscor/internal/backoffice/repository"
+	"github.com/charmingruby/gliscor/internal/backoffice/usecase"
 )
 
-func RegisterReadiness(router chi.Router, db postgrex.Querier) error {
-	repo, err := repository.NewReplicaRepository(db)
+func New(router chi.Router, db postgrex.Querier) error {
+	accountRepo, err := repository.NewAccountRepository(db)
 	if err != nil {
 		return err
 	}
 
-	router.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-		defer cancel()
+	transactionRepo, err := repository.NewTransactionRepository(db)
+	if err != nil {
+		return err
+	}
 
-		replica, err := repo.InRecovery(ctx)
-		if err != nil || !replica {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			return
-		}
-
-		w.WriteHeader(http.StatusOK)
-	})
+	endpoint.New(router, usecase.New(accountRepo, transactionRepo))
 	return nil
 }

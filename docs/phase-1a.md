@@ -6,14 +6,14 @@ Run the Go processes locally and start their infrastructure with `task compose`.
 | --- | --- | --- |
 | `task ledger` | Financial posting API, HTTP on 4000 | PostgreSQL primary on 55432 |
 | `task query` | Public query API foundation, HTTP on 4001 | MongoDB on 27017 |
-| `task backoffice` | Operational API foundation, HTTP on 4002 | PostgreSQL standby on 55433 |
+| `task backoffice` | Operational API, HTTP on 4002 | PostgreSQL standby on 55433 |
 | `task projector` | Worker foundation with its own MongoDB connection | MongoDB on 27017 |
 
 Ledger and Backoffice each load `DATABASE_URL` from their own command environment. Projector and Query each load `MONGODB_URI`. Copy the relevant `.env.example` to `.env` in its `cmd/` directory for local overrides. Each process also has a `:watch` task. `task build` produces the four service binaries and is the CI entry point.
 
 Ledger and Query check their database on `/readyz`. Projector is a worker and reports a successful MongoDB connection in its startup log.
 
-The standby takes its initial base backup from `ledger-db` into its own volume and then streams WAL asynchronously. Apply migrations to the primary. Start Backoffice once the standby is accepting connections. Backoffice uses the existing PostgreSQL credentials and `postgrex.Connect`, as Ledger does. Keep `target_session_attrs=standby` in your Backoffice `DATABASE_URL` when overriding its default. The Backoffice readiness probe checks recovery on each request.
+The standby takes its initial base backup from `ledger-db` into its own volume and then streams WAL asynchronously. Apply migrations to the primary. Start Backoffice once the standby is accepting connections. Backoffice uses the existing PostgreSQL credentials and `postgrex.Connect`, as Ledger does. Keep `target_session_attrs=standby` in your Backoffice `DATABASE_URL` when overriding its default. The Backoffice readiness probe checks database connectivity. See [Phase 1C](phase-1c.md) for the read contract.
 
 Kafka, Connect and Kafka UI remain available for financial CDC in phase 3A. Configure the financial connector in that phase. The Projector rebuild mode enters in phase 4.
 

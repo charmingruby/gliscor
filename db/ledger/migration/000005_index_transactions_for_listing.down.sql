@@ -1,0 +1,1 @@
+DROP INDEX transactions_tenant_committed_at_idx;

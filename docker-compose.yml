@@ -89,14 +89,17 @@ services:
     image: kong:3.9
     environment:
       KONG_DATABASE: "off"
-      KONG_DECLARATIVE_CONFIG: /etc/kong/kong.yml
+      KONG_DECLARATIVE_CONFIG: /etc/kong/kong.yaml
+      KONG_ROUTER_FLAVOR: expressions
+      KONG_PROXY_LISTEN: "0.0.0.0:8000, 0.0.0.0:8001"
       KONG_ADMIN_LISTEN: "off"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8001:8001"
     volumes:
-      - ./infra/kong/kong.yml:/etc/kong/kong.yml:ro
+      - ./infra/kong/kong.yaml:/etc/kong/kong.yaml:ro
 
 volumes:
   ledger-data:
