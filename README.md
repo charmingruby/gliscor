@@ -27,8 +27,11 @@ Install Hurl and run the [posting request](api/ledger/post-transaction-v1.hurl) 
 hurl api/ledger/post-transaction-v1.hurl
 ```
 
+The [Backoffice Hurl calls](api/backoffice) use the private Kong proxy at `http://localhost:8001`. The transaction detail call needs an ID from a posted transaction.
+
 ## Docs
 
 - [Local topology and phase 1B decisions](docs/phase-1a.md)
 - [Lab documentation](https://github.com/charmingruby/qwer/blob/main/docs/lab/README.md)
 - [Financial posting](docs/phase-1b.md)
+- [Backoffice operational reads](docs/phase-1c.md)

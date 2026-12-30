@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/signal"
 	"syscall"
@@ -44,9 +45,12 @@ func run() error {
 		}
 	}()
 
+	db.SetMaxOpenConns(8)
+
 	server, router := httpx.NewServer(cfg.Port)
-	if err := backoffice.RegisterReadiness(router, db); err != nil {
-		return fmt.Errorf("register backoffice readiness: %w", err)
+	server.Addr = net.JoinHostPort(cfg.BindAddress, cfg.Port)
+	if err := backoffice.New(router, db); err != nil {
+		return fmt.Errorf("register backoffice: %w", err)
 	}
 
 	ctx, stop := context.WithCancel(ctx)

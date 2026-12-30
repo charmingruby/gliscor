@@ -98,6 +98,19 @@ services:
     volumes:
       - ./infra/kong/kong.yml:/etc/kong/kong.yml:ro
 
+  kong-backoffice:
+    image: kong:3.9
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /etc/kong/backoffice.yml
+      KONG_ADMIN_LISTEN: "off"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8001:8000"
+    volumes:
+      - ./infra/kong/backoffice.yml:/etc/kong/backoffice.yml:ro
+
 volumes:
   ledger-data:
   ledger-read-data:

@@ -1,0 +1,15 @@
+_format_version: "3.0"
+
+services:
+  - name: backoffice
+    url: http://host.docker.internal:4002
+    retries: 0
+    connect_timeout: 2000
+    read_timeout: 9000
+    routes:
+      - name: backoffice-reads
+        methods: [GET]
+        paths:
+          - "~/backoffice/transactions(?:/[^/]+)?$"
+          - "~/backoffice/accounts/[^/]+$"
+        strip_path: false
