@@ -35,10 +35,20 @@ func (u *Usecase) PostTransaction(ctx context.Context, request model.Request) (m
 			return err
 		}
 
-		outcome, err = u.validateAndPost(ctx, tx, request, transactionID, debitID, creditID)
+		postingRequest := request
+		declineCode, err := u.resolvePostingCommand(ctx, tx.Postings, request.TenantID, &postingRequest.Command)
 		if err != nil {
 			return err
 		}
+
+		outcome = model.Outcome{Code: declineCode}
+		if declineCode == "" {
+			outcome, err = u.postMovement(ctx, tx, postingRequest, transactionID, debitID, creditID)
+			if err != nil {
+				return err
+			}
+		}
+
 		return tx.Idempotency.Finish(ctx, claimID, outcome)
 	})
 	switch {
@@ -75,20 +85,47 @@ func (u *Usecase) replayPostingOutcome(
 	return saved.Outcome, nil
 }
 
-func (u *Usecase) validateAndPost(
+func (u *Usecase) resolvePostingCommand(
+	ctx context.Context,
+	postingRepo *repository.PostingRepository,
+	tenantID string,
+	command *model.Command,
+) (string, error) {
+	if command.Type != model.Reversal {
+		return "", nil
+	}
+
+	original, err := postingRepo.OriginalTransfer(ctx, tenantID, command.OriginalTransactionID)
+	if err != nil {
+		return "", err
+	}
+	if len(original) != 2 {
+		return "original_transfer_not_found", nil
+	}
+
+	originalDebit, originalCredit := original[0], original[1]
+	reversedAmount, err := postingRepo.ReversedAmount(ctx, tenantID, command.OriginalTransactionID)
+	if err != nil {
+		return "", err
+	}
+	remainingAmount := originalCredit.AmountMinor - reversedAmount
+	if command.AmountMinor > remainingAmount {
+		return "reversal_exceeds_original", nil
+	}
+
+	command.SourceAccountID = originalCredit.AccountID
+	command.DestinationAccountID = originalDebit.AccountID
+	command.Asset = originalCredit.Asset
+	return "", nil
+}
+
+func (u *Usecase) postMovement(
 	ctx context.Context,
 	tx repository.Transaction,
 	request model.Request,
 	transactionID, debitID, creditID string,
 ) (model.Outcome, error) {
 	command := request.Command
-	if command.Type == model.Reversal {
-		code, err := u.prepareReversal(ctx, tx.Postings, request.TenantID, &command)
-		if err != nil || code != "" {
-			return model.Outcome{Code: code}, err
-		}
-	}
-
 	if command.SourceAccountID == command.DestinationAccountID {
 		return model.Outcome{Code: model.ErrInvalidCommand.Error()}, nil
 	}
@@ -177,33 +214,4 @@ func (u *Usecase) recordPosting(
 	}
 
 	return tx.Accounts.UpdateBalance(ctx, destination, amount)
-}
-
-func (u *Usecase) prepareReversal(
-	ctx context.Context,
-	postingRepo *repository.PostingRepository,
-	tenantID string,
-	command *model.Command,
-) (string, error) {
-	original, err := postingRepo.OriginalTransfer(ctx, tenantID, command.OriginalTransactionID)
-	if err != nil {
-		return "", err
-	}
-	if len(original) != 2 {
-		return "original_transfer_not_found", nil
-	}
-
-	originalDebit, originalCredit := original[0], original[1]
-	reversedAmount, err := postingRepo.ReversedAmount(ctx, tenantID, command.OriginalTransactionID)
-	if err != nil {
-		return "", err
-	}
-	if command.AmountMinor > originalCredit.AmountMinor-reversedAmount {
-		return "reversal_exceeds_original", nil
-	}
-
-	command.SourceAccountID = originalCredit.AccountID
-	command.DestinationAccountID = originalDebit.AccountID
-	command.Asset = originalCredit.Asset
-	return "", nil
 }
