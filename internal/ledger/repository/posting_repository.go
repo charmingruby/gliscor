@@ -2,6 +2,8 @@ package repository
 
 import (
 	"context"
+	"fmt"
+	"math/big"
 	"time"
 
 	"github.com/charmingruby/erebor/store/postgrex"
@@ -17,7 +19,7 @@ const (
 	insertPosting            = "insertPosting"
 	originalTransferPostings = "originalTransferPostings"
 	sumReversedAmount        = "sumReversedAmount"
-	checkDailyDebitLimit     = "checkDailyDebitLimit"
+	sumTransferDebits        = "sumTransferDebits"
 )
 
 var postingQueries = map[string]string{
@@ -34,7 +36,7 @@ var postingQueries = map[string]string{
 		JOIN posting p ON p.tenant_id = t.tenant_id AND p.transaction_id = t.id
 		WHERE t.tenant_id = $1 AND t.original_transaction_id = $2 AND t.type = 'reversal'
 			AND p.amount_minor > 0`,
-	checkDailyDebitLimit: `SELECT COALESCE(SUM(-p.amount_minor::numeric), 0) + $5::bigint > $6::bigint AS exceeded
+	sumTransferDebits: `SELECT COALESCE(SUM(-p.amount_minor::numeric), 0)::text AS amount_minor
 		FROM transactions t
 		JOIN posting p ON p.tenant_id = t.tenant_id AND p.transaction_id = t.id
 		WHERE t.tenant_id = $1 AND p.account_id = $2 AND t.type = 'transfer'
@@ -88,21 +90,24 @@ func (r *PostingRepository) ReversedAmount(ctx context.Context, tenantID, transa
 	return total.AmountMinor, nil
 }
 
-func (r *PostingRepository) ExceedsDailyDebitLimit(
+func (r *PostingRepository) TransferDebitsTotal(
 	ctx context.Context,
 	tenantID, accountID string,
-	day time.Time,
-	amount, limit int64,
-) (bool, error) {
-	type debitLimitStatus struct {
-		Exceeded bool `db:"exceeded"`
+	from, to time.Time,
+) (*big.Int, error) {
+	type transferDebits struct {
+		AmountMinor string `db:"amount_minor"`
 	}
 
-	status, err := postgrex.One[debitLimitStatus](
-		ctx, r.statements, checkDailyDebitLimit, tenantID, accountID, day, day.AddDate(0, 0, 1), amount, limit,
-	)
+	row, err := postgrex.One[transferDebits](ctx, r.statements, sumTransferDebits, tenantID, accountID, from, to)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	return status.Exceeded, nil
+
+	total, ok := new(big.Int).SetString(row.AmountMinor, 10)
+	if !ok {
+		return nil, fmt.Errorf("invalid transfer debits total %q", row.AmountMinor)
+	}
+
+	return total, nil
 }

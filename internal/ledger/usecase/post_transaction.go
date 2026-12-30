@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"math/big"
 	"time"
 
 	"github.com/charmingruby/gliscor/internal/ledger/model"
@@ -19,6 +20,13 @@ type PostTransactionInput struct {
 	ClientID       string
 	IdempotencyKey string
 	Command        model.Command
+}
+
+type postingDecision struct {
+	postedAt    time.Time
+	declineCode string
+	source      model.Account
+	destination model.Account
 }
 
 func (u *Usecase) PostTransaction(ctx context.Context, input PostTransactionInput) (model.Outcome, error) {
@@ -44,15 +52,14 @@ func (u *Usecase) PostTransaction(ctx context.Context, input PostTransactionInpu
 			return err
 		}
 
-		command := input.Command
-		declineCode, err := u.resolvePostingCommand(ctx, tx.Postings, input.TenantID, &command)
+		decision, err := u.evaluatePosting(ctx, tx, input)
 		if err != nil {
 			return err
 		}
 
-		outcome = model.Outcome{Code: declineCode}
-		if declineCode == "" {
-			outcome, err = u.postMovement(ctx, tx, input.TenantID, command, transactionID, debitID, creditID)
+		outcome = model.Outcome{Code: decision.declineCode}
+		if decision.declineCode == "" {
+			outcome, err = u.recordPosting(ctx, tx, input, decision, transactionID, debitID, creditID)
 			if err != nil {
 				return err
 			}
@@ -94,57 +101,101 @@ func (u *Usecase) replayPostingOutcome(
 	return saved.Outcome, nil
 }
 
-func (u *Usecase) resolvePostingCommand(
+func (u *Usecase) evaluatePosting(
 	ctx context.Context,
-	postingRepo *repository.PostingRepository,
-	tenantID string,
-	command *model.Command,
-) (string, error) {
-	if command.Type != model.Reversal {
-		return "", nil
+	tx repository.Transaction,
+	input PostTransactionInput,
+) (postingDecision, error) {
+	switch input.Command.Type {
+	case model.Transfer:
+		return u.evaluateTransfer(ctx, tx, input)
+	case model.Reversal:
+		return u.evaluateReversal(ctx, tx, input)
+	case model.Adjustment, model.Opening:
+		return u.evaluateAccountPosting(ctx, tx.Accounts, input.TenantID, input.Command)
+	default:
+		return postingDecision{declineCode: model.ErrInvalidCommand.Error()}, nil
+	}
+}
+
+func (u *Usecase) evaluateTransfer(
+	ctx context.Context,
+	tx repository.Transaction,
+	input PostTransactionInput,
+) (postingDecision, error) {
+	decision, err := u.evaluateAccountPosting(ctx, tx.Accounts, input.TenantID, input.Command)
+	if err != nil || decision.declineCode != "" {
+		return decision, err
 	}
 
-	original, err := postingRepo.OriginalTransfer(ctx, tenantID, command.OriginalTransactionID)
+	limit := decision.source.DailyDebitLimitMinor
+	if limit == nil {
+		return decision, nil
+	}
+
+	windowStart := decision.postedAt.Truncate(24 * time.Hour)
+	totalPosted, err := tx.Postings.TransferDebitsTotal(
+		ctx, input.TenantID, decision.source.ID, windowStart, windowStart.AddDate(0, 0, 1),
+	)
 	if err != nil {
-		return "", err
+		return postingDecision{}, err
+	}
+	projectedTotal := new(big.Int).Add(totalPosted, big.NewInt(input.Command.AmountMinor))
+	if projectedTotal.Cmp(big.NewInt(*limit)) > 0 {
+		return postingDecision{declineCode: "daily_debit_limit_exceeded"}, nil
+	}
+
+	return decision, nil
+}
+
+func (u *Usecase) evaluateReversal(
+	ctx context.Context,
+	tx repository.Transaction,
+	input PostTransactionInput,
+) (postingDecision, error) {
+	command := input.Command
+	original, err := tx.Postings.OriginalTransfer(ctx, input.TenantID, command.OriginalTransactionID)
+	if err != nil {
+		return postingDecision{}, err
 	}
 	if len(original) != 2 {
-		return "original_transfer_not_found", nil
+		return postingDecision{declineCode: "original_transfer_not_found"}, nil
 	}
 
 	originalDebit, originalCredit := original[0], original[1]
-	reversedAmount, err := postingRepo.ReversedAmount(ctx, tenantID, command.OriginalTransactionID)
+	reversedAmount, err := tx.Postings.ReversedAmount(ctx, input.TenantID, command.OriginalTransactionID)
 	if err != nil {
-		return "", err
+		return postingDecision{}, err
 	}
+
 	remainingAmount := originalCredit.AmountMinor - reversedAmount
 	if command.AmountMinor > remainingAmount {
-		return "reversal_exceeds_original", nil
+		return postingDecision{declineCode: "reversal_exceeds_original"}, nil
 	}
 
 	command.SourceAccountID = originalCredit.AccountID
 	command.DestinationAccountID = originalDebit.AccountID
 	command.Asset = originalCredit.Asset
-	return "", nil
+
+	return u.evaluateAccountPosting(ctx, tx.Accounts, input.TenantID, command)
 }
 
-func (u *Usecase) postMovement(
+func (u *Usecase) evaluateAccountPosting(
 	ctx context.Context,
-	tx repository.Transaction,
+	accountRepo *repository.AccountRepository,
 	tenantID string,
 	command model.Command,
-	transactionID, debitID, creditID string,
-) (model.Outcome, error) {
+) (postingDecision, error) {
 	if command.SourceAccountID == command.DestinationAccountID {
-		return model.Outcome{Code: model.ErrInvalidCommand.Error()}, nil
+		return postingDecision{declineCode: model.ErrInvalidCommand.Error()}, nil
 	}
 
-	accounts, err := tx.Accounts.Lock(ctx, tenantID, command)
+	accounts, err := accountRepo.Lock(ctx, tenantID, command)
 	if err != nil {
-		return model.Outcome{}, err
+		return postingDecision{}, err
 	}
 	if len(accounts) != 2 {
-		return model.Outcome{Code: "account_not_found"}, nil
+		return postingDecision{declineCode: "account_not_found"}, nil
 	}
 
 	source, destination := accounts[0], accounts[1]
@@ -152,79 +203,53 @@ func (u *Usecase) postMovement(
 		source, destination = destination, source
 	}
 	if code := command.DeclineCode(source, destination); code != "" {
-		return model.Outcome{Code: code}, nil
+		return postingDecision{declineCode: code}, nil
 	}
 
-	postedAt := time.Now().UTC().Truncate(time.Microsecond)
-	exceeded, err := u.checkDailyDebitLimit(ctx, tx.Postings, tenantID, command, source, postedAt)
-	if err != nil {
-		return model.Outcome{}, err
-	}
-	if exceeded {
-		return model.Outcome{Code: "daily_debit_limit_exceeded"}, nil
-	}
+	return postingDecision{
+		source:      source,
+		destination: destination,
+		postedAt:    time.Now().UTC().Truncate(time.Microsecond),
+	}, nil
+}
 
+func (u *Usecase) recordPosting(
+	ctx context.Context,
+	tx repository.Transaction,
+	input PostTransactionInput,
+	decision postingDecision,
+	transactionID, debitID, creditID string,
+) (model.Outcome, error) {
+	source, destination := decision.source, decision.destination
 	outcome := model.Outcome{
 		TransactionID: transactionID,
-		CommittedAt:   &postedAt,
+		CommittedAt:   &decision.postedAt,
 		AccountVersions: map[string]int64{
 			source.ID:      source.Sequence + 1,
 			destination.ID: destination.Sequence + 1,
 		},
 	}
 
-	return outcome, u.recordPosting(
-		ctx, tx, tenantID, command, outcome, source, destination, debitID, creditID,
-	)
-}
-
-func (u *Usecase) checkDailyDebitLimit(
-	ctx context.Context,
-	postingRepo *repository.PostingRepository,
-	tenantID string,
-	command model.Command,
-	source model.Account,
-	postedAt time.Time,
-) (bool, error) {
-	if command.Type != model.Transfer || source.DailyDebitLimitMinor == nil {
-		return false, nil
+	if err := tx.Transactions.Create(ctx, input.TenantID, input.Command, outcome); err != nil {
+		return model.Outcome{}, err
 	}
 
-	windowStart := postedAt.Truncate(24 * time.Hour)
-	return postingRepo.ExceedsDailyDebitLimit(
-		ctx, tenantID, source.ID, windowStart, command.AmountMinor, *source.DailyDebitLimitMinor,
-	)
-}
-
-func (u *Usecase) recordPosting(
-	ctx context.Context,
-	tx repository.Transaction,
-	tenantID string,
-	command model.Command,
-	outcome model.Outcome,
-	source, destination model.Account,
-	debitID, creditID string,
-) error {
-	if err := tx.Transactions.Create(ctx, tenantID, command, outcome); err != nil {
-		return err
-	}
-
-	amount := command.AmountMinor
+	amount := input.Command.AmountMinor
 	if err := tx.Postings.Create(
-		ctx, debitID, outcome.TransactionID, tenantID, source, -amount,
+		ctx, debitID, transactionID, input.TenantID, source, -amount,
 	); err != nil {
-		return err
+		return model.Outcome{}, err
 	}
 
 	if err := tx.Accounts.UpdateBalance(ctx, source, -amount); err != nil {
-		return err
+		return model.Outcome{}, err
 	}
 
 	if err := tx.Postings.Create(
-		ctx, creditID, outcome.TransactionID, tenantID, destination, amount,
+		ctx, creditID, transactionID, input.TenantID, destination, amount,
 	); err != nil {
-		return err
+		return model.Outcome{}, err
 	}
 
-	return tx.Accounts.UpdateBalance(ctx, destination, amount)
+	return outcome, tx.Accounts.UpdateBalance(ctx, destination, amount)
 }
