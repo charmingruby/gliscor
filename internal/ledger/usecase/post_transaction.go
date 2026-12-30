@@ -25,17 +25,17 @@ func (u *Usecase) PostTransaction(ctx context.Context, request model.Request) (m
 	debitID, creditID := core.NewID(), core.NewID()
 
 	var outcome model.Outcome
-	err = u.tx.Transact(ctx, func(tx repository.Transaction) error {
+	err = u.txManager.Transact(ctx, func(tx repository.Transaction) error {
 		claimed, err := tx.Idempotency.Claim(ctx, request, claimID, hash[:])
 		if err != nil {
 			return err
 		}
 		if !claimed {
-			outcome, err = u.replayTransaction(ctx, tx.Idempotency, request, hash[:])
+			outcome, err = u.replayPostingOutcome(ctx, tx.Idempotency, request, hash[:])
 			return err
 		}
 
-		outcome, err = u.createTransaction(ctx, tx, request, transactionID, debitID, creditID)
+		outcome, err = u.validateAndPost(ctx, tx, request, transactionID, debitID, creditID)
 		if err != nil {
 			return err
 		}
@@ -51,18 +51,18 @@ func (u *Usecase) PostTransaction(ctx context.Context, request model.Request) (m
 		return model.Outcome{}, customerr.Internal("post transaction", err)
 	case outcome.Code != "":
 		return outcome, customerr.Validation(outcome.Code).WithCode(outcome.Code)
-	default:
-		return outcome, nil
 	}
+
+	return outcome, nil
 }
 
-func (u *Usecase) replayTransaction(
+func (u *Usecase) replayPostingOutcome(
 	ctx context.Context,
-	repo *repository.IdempotencyRepository,
+	idempotencyRepo *repository.IdempotencyRepository,
 	request model.Request,
 	hash []byte,
 ) (model.Outcome, error) {
-	saved, err := repo.Replay(ctx, request)
+	saved, err := idempotencyRepo.Replay(ctx, request)
 	if err != nil {
 		return model.Outcome{}, err
 	}
@@ -75,7 +75,7 @@ func (u *Usecase) replayTransaction(
 	return saved.Outcome, nil
 }
 
-func (u *Usecase) createTransaction(
+func (u *Usecase) validateAndPost(
 	ctx context.Context,
 	tx repository.Transaction,
 	request model.Request,
@@ -83,25 +83,10 @@ func (u *Usecase) createTransaction(
 ) (model.Outcome, error) {
 	command := request.Command
 	if command.Type == model.Reversal {
-		original, err := tx.Postings.OriginalTransfer(ctx, request.TenantID, command.OriginalTransactionID)
-		if err != nil {
-			return model.Outcome{}, err
+		code, err := u.prepareReversal(ctx, tx.Postings, request.TenantID, &command)
+		if err != nil || code != "" {
+			return model.Outcome{Code: code}, err
 		}
-		if len(original) != 2 {
-			return model.Outcome{Code: "original_transfer_not_found"}, nil
-		}
-
-		reversed, err := tx.Postings.ReversedAmount(ctx, request.TenantID, command.OriginalTransactionID)
-		if err != nil {
-			return model.Outcome{}, err
-		}
-		if command.AmountMinor > original[1].AmountMinor-reversed {
-			return model.Outcome{Code: "reversal_exceeds_original"}, nil
-		}
-
-		command.SourceAccountID = original[1].AccountID
-		command.DestinationAccountID = original[0].AccountID
-		command.Asset = original[1].Asset
 	}
 
 	if command.SourceAccountID == command.DestinationAccountID {
@@ -126,46 +111,106 @@ func (u *Usecase) createTransaction(
 		return model.Outcome{Code: decline.Error()}, nil
 	}
 
-	now := time.Now().UTC().Truncate(time.Microsecond)
-	if command.Type == model.Transfer && source.DailyDebitLimitMinor != nil {
-		exceeded, err := tx.Postings.ExceedsDailyDebitLimit(
-			ctx, request.TenantID, source.ID, now.Truncate(24*time.Hour),
-			command.AmountMinor, *source.DailyDebitLimitMinor,
-		)
-		if err != nil {
-			return model.Outcome{}, err
-		}
-		if exceeded {
-			return model.Outcome{Code: "daily_debit_limit_exceeded"}, nil
-		}
+	postedAt := time.Now().UTC().Truncate(time.Microsecond)
+	code, err := u.checkDailyDebitLimit(ctx, tx.Postings, request, source, postedAt)
+	if err != nil || code != "" {
+		return model.Outcome{Code: code}, err
 	}
+
 	outcome := model.Outcome{
 		TransactionID: transactionID,
-		CommittedAt:   &now,
+		CommittedAt:   &postedAt,
 		AccountVersions: map[string]int64{
-			source.ID: source.Sequence + 1, destination.ID: destination.Sequence + 1,
+			source.ID:      source.Sequence + 1,
+			destination.ID: destination.Sequence + 1,
 		},
 	}
 
+	return outcome, u.recordPosting(ctx, tx, request, outcome, source, destination, debitID, creditID)
+}
+
+func (u *Usecase) checkDailyDebitLimit(
+	ctx context.Context,
+	postingRepo *repository.PostingRepository,
+	request model.Request,
+	source model.Account,
+	postedAt time.Time,
+) (string, error) {
+	if request.Command.Type != model.Transfer || source.DailyDebitLimitMinor == nil {
+		return "", nil
+	}
+
+	windowStart := postedAt.Truncate(24 * time.Hour)
+	exceeded, err := postingRepo.ExceedsDailyDebitLimit(
+		ctx, request.TenantID, source.ID, windowStart, request.Command.AmountMinor, *source.DailyDebitLimitMinor,
+	)
+	if err != nil {
+		return "", err
+	}
+	if exceeded {
+		return "daily_debit_limit_exceeded", nil
+	}
+
+	return "", nil
+}
+
+func (u *Usecase) recordPosting(
+	ctx context.Context,
+	tx repository.Transaction,
+	request model.Request,
+	outcome model.Outcome,
+	source, destination model.Account,
+	debitID, creditID string,
+) error {
 	if err := tx.Transactions.Create(ctx, request, outcome); err != nil {
-		return model.Outcome{}, err
+		return err
+	}
+
+	amount := request.Command.AmountMinor
+	if err := tx.Postings.Create(
+		ctx, debitID, outcome.TransactionID, request.TenantID, source, -amount,
+	); err != nil {
+		return err
+	}
+
+	if err := tx.Accounts.UpdateBalance(ctx, source, -amount); err != nil {
+		return err
 	}
 
 	if err := tx.Postings.Create(
-		ctx, debitID, transactionID, request.TenantID, source, -command.AmountMinor,
+		ctx, creditID, outcome.TransactionID, request.TenantID, destination, amount,
 	); err != nil {
-		return model.Outcome{}, err
+		return err
 	}
 
-	if err := tx.Accounts.UpdateBalance(ctx, source, -command.AmountMinor); err != nil {
-		return model.Outcome{}, err
+	return tx.Accounts.UpdateBalance(ctx, destination, amount)
+}
+
+func (u *Usecase) prepareReversal(
+	ctx context.Context,
+	postingRepo *repository.PostingRepository,
+	tenantID string,
+	command *model.Command,
+) (string, error) {
+	original, err := postingRepo.OriginalTransfer(ctx, tenantID, command.OriginalTransactionID)
+	if err != nil {
+		return "", err
+	}
+	if len(original) != 2 {
+		return "original_transfer_not_found", nil
 	}
 
-	if err := tx.Postings.Create(
-		ctx, creditID, transactionID, request.TenantID, destination, command.AmountMinor,
-	); err != nil {
-		return model.Outcome{}, err
+	originalDebit, originalCredit := original[0], original[1]
+	reversedAmount, err := postingRepo.ReversedAmount(ctx, tenantID, command.OriginalTransactionID)
+	if err != nil {
+		return "", err
+	}
+	if command.AmountMinor > originalCredit.AmountMinor-reversedAmount {
+		return "reversal_exceeds_original", nil
 	}
 
-	return outcome, tx.Accounts.UpdateBalance(ctx, destination, command.AmountMinor)
+	command.SourceAccountID = originalCredit.AccountID
+	command.DestinationAccountID = originalDebit.AccountID
+	command.Asset = originalCredit.Asset
+	return "", nil
 }

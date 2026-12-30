@@ -3,9 +3,9 @@ package usecase
 import "github.com/charmingruby/gliscor/internal/ledger/repository"
 
 type Usecase struct {
-	tx *repository.TransactionManager
+	txManager *repository.TransactionManager
 }
 
-func New(tx *repository.TransactionManager) *Usecase {
-	return &Usecase{tx: tx}
+func New(txManager *repository.TransactionManager) *Usecase {
+	return &Usecase{txManager: txManager}
 }

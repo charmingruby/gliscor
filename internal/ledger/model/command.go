@@ -49,15 +49,27 @@ func (cmd Command) validateAccounts(source, destination Account) error {
 		return ErrInvalidCommand
 	case source.Asset != cmd.Asset || destination.Asset != cmd.Asset:
 		return ErrAssetMismatch
-	case cmd.Type == Adjustment && source.Counterparty == destination.Counterparty:
-		return ErrInvalidAccount
-	case cmd.Type != Adjustment && (destination.Counterparty || source.Counterparty != (cmd.Type == Opening)):
-		return ErrInvalidAccount
-	case cmd.Type == Opening && destination.Sequence != 0:
-		return ErrAccountAlreadyOpened
-	default:
-		return nil
 	}
+
+	switch cmd.Type {
+	case Opening:
+		if !source.Counterparty || destination.Counterparty {
+			return ErrInvalidAccount
+		}
+		if destination.Sequence != 0 {
+			return ErrAccountAlreadyOpened
+		}
+	case Adjustment:
+		if source.Counterparty == destination.Counterparty {
+			return ErrInvalidAccount
+		}
+	case Transfer, Reversal:
+		if source.Counterparty || destination.Counterparty {
+			return ErrInvalidAccount
+		}
+	}
+
+	return nil
 }
 
 func (cmd Command) validateBalances(source, destination Account) error {
