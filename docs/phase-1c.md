@@ -2,7 +2,7 @@
 
 Backoffice serves operational reads from the Ledger PostgreSQL standby. Ledger writes to the primary, which streams WAL to the standby asynchronously. Run both Go processes on the host. The standby receives Ledger migrations through replication. Backoffice reads from the standby with SELECT statements and has its own connection pool, capped at eight connections.
 
-Kong serves Ledger on port 8000. A separate Kong instance serves Backoffice on loopback port 8001 using [its own routes](../infra/kong/backoffice.yml). Backoffice binds to loopback on port 4002 by default. If a Docker host cannot route from a container to host loopback, set Backoffice's `BIND_ADDRESS` to the private address reachable by that Docker host. Keep the listener private while authentication is pending.
+Kong serves Ledger on port 8000. A separate Kong instance serves Backoffice on loopback port 8001 and [forwards the `/backoffice/` prefix](../infra/kong/backoffice.yml) with the original path. Backoffice handles route and method matching. Backoffice binds to loopback on port 4002 by default. If a Docker host cannot route from a container to host loopback, set Backoffice's `BIND_ADDRESS` to the private address reachable by that Docker host. Keep the listener private while authentication is pending.
 
 ## Run locally
 

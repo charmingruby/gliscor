@@ -7,9 +7,6 @@ services:
     connect_timeout: 2000
     read_timeout: 9000
     routes:
-      - name: backoffice-reads
-        methods: [GET]
-        paths:
-          - "~/backoffice/transactions(?:/[^/]+)?$"
-          - "~/backoffice/accounts/[^/]+$"
+      - name: backoffice
+        paths: [/backoffice/]
         strip_path: false
