@@ -19,21 +19,16 @@ var transactionQueries = map[string]string{
 			ORDER BY p.account_id, p.account_seq), '[]')
 		 FROM posting p WHERE tenant_id = $1 AND transaction_id = $2) AS postings
 		FROM transactions WHERE tenant_id = $1 AND id = $2`,
-	listTransactions: `SELECT t.id, t.tenant_id, t.type, t.business_reference, t.committed_at, t.original_transaction_id
-		FROM transactions t
-		WHERE t.tenant_id = $1
-			AND t.committed_at >= COALESCE($4::timestamptz, '-infinity')
-			AND t.committed_at < COALESCE($5::timestamptz, 'infinity')
-			AND (t.committed_at, t.id) < (CASE WHEN $6 = '' THEN 'infinity'::timestamptz ELSE (
-				SELECT committed_at FROM transactions WHERE tenant_id = $1 AND id = $6
-			) END, $6)
-			AND ($3 = '' OR t.type = $3)
-			AND ($2 = '' OR EXISTS (
-				SELECT 1 FROM posting p
-				WHERE p.tenant_id = $1 AND p.transaction_id = t.id AND p.account_id = $2
-			))
-		ORDER BY t.committed_at DESC, t.id DESC
-		LIMIT $7`,
+	listTransactions: `SELECT id, tenant_id, type, business_reference, committed_at, original_transaction_id
+		FROM transactions
+		WHERE tenant_id = $1
+			AND committed_at >= COALESCE($2::timestamptz, '-infinity')
+			AND committed_at < COALESCE($3::timestamptz, 'infinity')
+			AND (committed_at, id) < (COALESCE($4::timestamptz, 'infinity'), $5)
+			AND ($6 = '' OR type = $6)
+			AND ($7 = '' OR id IN (SELECT transaction_id FROM posting WHERE tenant_id = $1 AND account_id = $7))
+		ORDER BY committed_at DESC, id DESC
+		LIMIT $8`,
 }
 
 type TransactionRepository struct {
@@ -54,6 +49,9 @@ func (r *TransactionRepository) Find(ctx context.Context, tenantID, transactionI
 }
 
 func (r *TransactionRepository) List(ctx context.Context, filter model.TransactionFilter) ([]model.Transaction, error) {
-	return postgrex.Many[model.Transaction](ctx, r.stmts, listTransactions,
-		filter.TenantID, filter.AccountID, filter.Type, filter.From, filter.To, filter.Cursor, filter.Limit+1)
+	return postgrex.Many[model.Transaction](
+		ctx, r.stmts, listTransactions,
+		filter.TenantID, filter.From, filter.To, filter.CursorAt,
+		filter.CursorID, filter.Type, filter.AccountID, filter.Limit,
+	)
 }

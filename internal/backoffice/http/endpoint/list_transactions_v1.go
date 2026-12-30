@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/charmingruby/erebor/httpx"
@@ -19,6 +20,11 @@ type ListTransactionsV1Request struct {
 	To        string
 	Cursor    string
 	Limit     string
+}
+
+type ListTransactionsV1Response struct {
+	NextCursor   string              `json:"next_cursor,omitempty"`
+	Transactions []model.Transaction `json:"transactions"`
 }
 
 func (e *Endpoint) ListTransactionsV1(w http.ResponseWriter, r *http.Request) {
@@ -38,13 +44,22 @@ func (e *Endpoint) ListTransactionsV1(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	output, err := e.uc.ListTransactions(r.Context(), filter)
+	limit := filter.Limit
+	filter.Limit++
+	transactions, err := e.uc.ListTransactions(r.Context(), filter)
 	if err != nil {
 		customerr.HandleHTTPErr(w, r, err)
 		return
 	}
 
-	httpx.WriteOKResponse(w, output)
+	response := ListTransactionsV1Response{Transactions: transactions}
+	if len(transactions) > limit {
+		last := transactions[limit-1]
+		response.Transactions = transactions[:limit]
+		response.NextCursor = last.CommittedAt.UTC().Format(time.RFC3339Nano) + "/" + last.ID
+	}
+
+	httpx.WriteOKResponse(w, response)
 }
 
 func (r ListTransactionsV1Request) filter(tenantID string) (model.TransactionFilter, error) {
@@ -52,13 +67,8 @@ func (r ListTransactionsV1Request) filter(tenantID string) (model.TransactionFil
 		TenantID:  tenantID,
 		AccountID: r.AccountID,
 		Type:      r.Type,
-		Cursor:    r.Cursor,
 		Limit:     25,
 	}
-	if r.Type != "" && r.Type != "transfer" && r.Type != "opening" {
-		return filter, errors.New("type must be transfer or opening")
-	}
-
 	if r.Limit != "" {
 		limit, err := strconv.Atoi(r.Limit)
 		if err != nil || limit < 1 || limit > 100 {
@@ -86,8 +96,14 @@ func (r ListTransactionsV1Request) filter(tenantID string) (model.TransactionFil
 		filter.To = &to
 	}
 
-	if filter.From != nil && filter.To != nil && !filter.From.Before(*filter.To) {
-		return filter, errors.New("from must precede to")
+	if r.Cursor != "" {
+		timestamp, id, _ := strings.Cut(r.Cursor, "/")
+		at, err := time.Parse(time.RFC3339Nano, timestamp)
+		if err != nil || id == "" {
+			return filter, errors.New("invalid cursor")
+		}
+
+		filter.CursorAt, filter.CursorID = &at, id
 	}
 
 	return filter, nil

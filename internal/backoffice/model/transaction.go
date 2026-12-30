@@ -21,6 +21,7 @@ type TransactionFilter struct {
 	Type      string
 	From      *time.Time
 	To        *time.Time
-	Cursor    string
+	CursorAt  *time.Time
+	CursorID  string
 	Limit     int
 }
