@@ -10,11 +10,6 @@ import (
 )
 
 func New(router chi.Router, db postgrex.Querier) error {
-	replicas, err := repository.NewReplicaRepository(db)
-	if err != nil {
-		return err
-	}
-
 	accounts, err := repository.NewAccountRepository(db)
 	if err != nil {
 		return err
@@ -25,6 +20,6 @@ func New(router chi.Router, db postgrex.Querier) error {
 		return err
 	}
 
-	endpoint.New(router, usecase.New(replicas, accounts, transactions))
+	endpoint.New(router, usecase.New(accounts, transactions))
 	return nil
 }

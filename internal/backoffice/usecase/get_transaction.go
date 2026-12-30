@@ -7,25 +7,15 @@ import (
 	"github.com/charmingruby/gliscor/internal/shared/customerr"
 )
 
-type GetTransactionOutput struct {
-	Transaction *model.Transaction `json:"transaction"`
-	Replica     *model.Replica     `json:"replica"`
-}
-
-func (u *Usecase) GetTransaction(ctx context.Context, tenantID, transactionID string) (*GetTransactionOutput, error) {
-	replica, err := u.CheckReplica(ctx)
-	if err != nil {
-		return nil, err
-	}
-
+func (u *Usecase) GetTransaction(ctx context.Context, tenantID, transactionID string) (*model.Transaction, error) {
 	transaction, err := u.transactions.Find(ctx, tenantID, transactionID)
 	if err != nil {
-		return nil, replicaNotReady(err)
+		return nil, customerr.Internal("get transaction", err)
 	}
 
 	if transaction == nil {
 		return nil, customerr.NotFound("transaction not found")
 	}
 
-	return &GetTransactionOutput{Transaction: transaction, Replica: replica}, nil
+	return transaction, nil
 }

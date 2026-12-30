@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -37,11 +38,11 @@ func run() error {
 
 	db, err := postgrex.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
-		return fmt.Errorf("connect to replica: %w", err)
+		return fmt.Errorf("connect to database: %w", err)
 	}
 	defer func() {
 		if err := db.Close(); err != nil {
-			logging.Log.Error("close replica pool", "error", err)
+			logging.Log.Error("close database pool", "error", err)
 		}
 	}()
 
@@ -52,6 +53,17 @@ func run() error {
 	if err := backoffice.New(router, db); err != nil {
 		return fmt.Errorf("register backoffice: %w", err)
 	}
+
+	router.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+
+		if err := db.PingContext(ctx); err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	})
 
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()

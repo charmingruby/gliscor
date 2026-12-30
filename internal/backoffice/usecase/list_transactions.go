@@ -4,10 +4,10 @@ import (
 	"context"
 
 	"github.com/charmingruby/gliscor/internal/backoffice/model"
+	"github.com/charmingruby/gliscor/internal/shared/customerr"
 )
 
 type ListTransactionsOutput struct {
-	Replica      *model.Replica      `json:"replica"`
 	NextCursor   string              `json:"next_cursor,omitempty"`
 	Transactions []model.Transaction `json:"transactions"`
 }
@@ -16,17 +16,12 @@ func (u *Usecase) ListTransactions(
 	ctx context.Context,
 	filter model.TransactionFilter,
 ) (*ListTransactionsOutput, error) {
-	replica, err := u.CheckReplica(ctx)
-	if err != nil {
-		return nil, err
-	}
-
 	transactions, err := u.transactions.List(ctx, filter)
 	if err != nil {
-		return nil, replicaNotReady(err)
+		return nil, customerr.Internal("list transactions", err)
 	}
 
-	output := &ListTransactionsOutput{Transactions: transactions, Replica: replica}
+	output := &ListTransactionsOutput{Transactions: transactions}
 	if len(transactions) > filter.Limit {
 		output.Transactions = transactions[:filter.Limit]
 		output.NextCursor = output.Transactions[filter.Limit-1].ID

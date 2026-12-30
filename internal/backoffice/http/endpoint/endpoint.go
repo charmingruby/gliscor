@@ -8,7 +8,6 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/charmingruby/gliscor/internal/backoffice/usecase"
-	"github.com/charmingruby/gliscor/internal/shared/customerr"
 )
 
 type Endpoint struct {
@@ -24,16 +23,6 @@ func New(router chi.Router, uc *usecase.Usecase) {
 		router.Get("/transactions/{transaction_id}", endpoint.GetTransactionV1)
 		router.Get("/accounts/{account_id}", endpoint.GetAccountV1)
 	})
-	router.Get("/readyz", endpoint.Readiness)
-}
-
-func (e *Endpoint) Readiness(w http.ResponseWriter, r *http.Request) {
-	if _, err := e.uc.CheckReplica(r.Context()); err != nil {
-		customerr.HandleHTTPErr(w, r, err)
-		return
-	}
-
-	w.WriteHeader(http.StatusOK)
 }
 
 func requireTenant(next http.Handler) http.Handler {
