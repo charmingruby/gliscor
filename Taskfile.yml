@@ -16,6 +16,18 @@ tasks:
       GLISCOR_MIGRATION_DB_PORT: "{{.DB_PORT}}"
     cmd: migrate -path "db/${GLISCOR_MIGRATION_DB_NAME}/migration" -database "postgres://postgres:postgres@localhost:${GLISCOR_MIGRATION_DB_PORT}/${GLISCOR_MIGRATION_DB_NAME}?sslmode=disable" up
 
+  cdc:register:
+    desc: Register the Ledger connector after migrating the primary
+    cmd: >-
+      docker compose exec -T connect curl --fail-with-body --silent --show-error
+      --request PUT --header 'Content-Type: application/json'
+      --data-binary @- http://localhost:8083/connectors/ledger/config
+      < infra/debezium/ledger.json
+
+  cdc:status:
+    desc: Show the Ledger connector and task status
+    cmd: docker compose exec -T connect curl --fail-with-body --silent --show-error http://localhost:8083/connectors/ledger/status
+
   ledger:
     desc: Run Ledger on the host
     dir: cmd/ledger
