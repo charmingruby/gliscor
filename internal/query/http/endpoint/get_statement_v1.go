@@ -11,7 +11,6 @@ import (
 	"github.com/charmingruby/erebor/httpx"
 
 	"github.com/charmingruby/gliscor/internal/query/model"
-	"github.com/charmingruby/gliscor/internal/query/usecase"
 	"github.com/charmingruby/gliscor/internal/shared/customerr"
 )
 
@@ -27,48 +26,47 @@ func (e *Endpoint) GetStatementV1(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	input, err := parseStatementQuery(r.URL.Query())
+	filter, err := parseStatementQuery(r.URL.Query(), r.Header.Get("X-Tenant-ID"), accountID)
 	if err != nil {
 		httpx.WriteBadRequest(w, r, err)
 		return
 	}
 
-	input.TenantID, input.AccountID = r.Header.Get("X-Tenant-ID"), accountID
-	output, err := e.uc.GetStatement(r.Context(), input)
-	if customerr.IsType(err, customerr.TypeBadRequest) {
-		httpx.WriteBadRequest(w, r, err)
-		return
-	}
+	postings, nextCursor, err := e.uc.GetStatement(r.Context(), filter)
 	if err != nil {
 		customerr.HandleHTTPErr(w, r, err)
 		return
 	}
 
-	httpx.WriteOKResponse(w, GetStatementV1Response{Postings: output.Postings, NextCursor: output.NextCursor})
+	httpx.WriteOKResponse(w, GetStatementV1Response{Postings: postings, NextCursor: nextCursor})
 }
 
-func parseStatementQuery(query url.Values) (usecase.GetStatementInput, error) {
-	input := usecase.GetStatementInput{Cursor: query.Get("cursor"), Limit: 25}
+func parseStatementQuery(query url.Values, tenantID, accountID string) (model.StatementFilter, error) {
+	filter := model.StatementFilter{TenantID: tenantID, AccountID: accountID, Limit: 25}
 	if query.Has("limit") {
 		limit, err := strconv.Atoi(query.Get("limit"))
 		if err != nil || limit < 1 || limit > 100 {
-			return input, errors.New("limit must be between 1 and 100")
+			return filter, errors.New("limit must be between 1 and 100")
 		}
 
-		input.Limit = limit
+		filter.Limit = limit
 	}
 
 	var err error
-	input.From, err = parseStatementDate(query.Get("from"))
+	filter.From, err = parseStatementDate(query.Get("from"))
 	if err != nil {
-		return input, fmt.Errorf("invalid from: %w", err)
+		return filter, fmt.Errorf("invalid from: %w", err)
 	}
-	input.To, err = parseStatementDate(query.Get("to"))
+	filter.To, err = parseStatementDate(query.Get("to"))
 	if err != nil {
-		return input, fmt.Errorf("invalid to: %w", err)
+		return filter, fmt.Errorf("invalid to: %w", err)
 	}
 
-	return input, nil
+	if cursor := query.Get("cursor"); cursor != "" {
+		err = filter.Resume(cursor)
+	}
+
+	return filter, err
 }
 
 func parseStatementDate(raw string) (*time.Time, error) {

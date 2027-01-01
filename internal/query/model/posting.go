@@ -10,12 +10,3 @@ type Posting struct {
 	Sequence      int64     `bson:"account_seq"    json:"account_seq"`
 	AmountMinor   int64     `bson:"amount_minor"   json:"amount_minor"`
 }
-
-type StatementFilter struct {
-	From      *time.Time
-	To        *time.Time
-	TenantID  string
-	AccountID string
-	BeforeSeq int64
-	Limit     int
-}
