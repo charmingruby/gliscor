@@ -10,10 +10,9 @@ Install Go, Task, Docker Compose, and [golang-migrate](https://github.com/golang
 task compose
 ```
 
-Once PostgreSQL is accepting connections, run these commands.
+This starts the infrastructure, applies Ledger migrations, checks standby replay, initializes MongoDB, and registers the Debezium connector. Start the Ledger on the host.
 
 ```sh
-task mig:up DB_NAME=ledger DB_PORT=55432
 task ledger
 ```
 
@@ -36,3 +35,4 @@ The [Backoffice Hurl calls](api/backoffice) use the private Kong proxy at `http:
 - [Financial posting](docs/phase-1b.md)
 - [Backoffice operational reads](docs/phase-1c.md)
 - [Financial rules](docs/phase-2.md)
+- [Financial CDC](docs/phase-3a.md)

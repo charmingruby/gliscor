@@ -33,10 +33,23 @@ services:
 
   projector-db:
     image: mongo:8.0
+    command: [mongod, --replSet, rs0, --bind_ip_all]
     ports:
       - "127.0.0.1:27017:27017"
     volumes:
       - query-mongo-data:/data/db
+
+  mongo-ui:
+    image: mongo-express:1.0.2
+    depends_on: [projector-db]
+    restart: on-failure
+    ports:
+      - "127.0.0.1:8081:8081"
+    environment:
+      ME_CONFIG_MONGODB_URL: mongodb://projector-db:27017/query?replicaSet=rs0
+      ME_CONFIG_MONGODB_ENABLE_ADMIN: "false"
+      ME_CONFIG_BASICAUTH: "false"
+      ME_CONFIG_OPTIONS_READONLY: "true"
 
   kafka:
     image: apache/kafka:4.1.1

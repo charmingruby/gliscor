@@ -1,0 +1,20 @@
+{
+  "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+  "database.hostname": "ledger-db",
+  "database.port": "5432",
+  "database.user": "postgres",
+  "database.password": "postgres",
+  "database.dbname": "ledger",
+  "topic.prefix": "ledger",
+  "plugin.name": "pgoutput",
+  "slot.name": "gliscor_ledger",
+  "publication.name": "gliscor_ledger",
+  "publication.autocreate.mode": "filtered",
+  "table.include.list": "public.transactions,public.posting",
+  "snapshot.mode": "initial",
+  "provide.transaction.metadata": "false",
+  "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+  "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+  "key.converter.schemas.enable": "false",
+  "value.converter.schemas.enable": "false"
+}
