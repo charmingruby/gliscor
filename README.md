@@ -28,6 +28,8 @@ hurl api/ledger/post-transaction-v1.hurl
 
 The [Backoffice Hurl calls](api/backoffice) use the private Kong proxy at `http://localhost:8001`. The transaction detail call needs an ID from a posted transaction.
 
+The [Query Hurl calls](api/query) use the public Kong proxy on port 8000. Run the Projector and Query, then use the demo account `demo-alice` to read the opening balance and statement.
+
 ## Docs
 
 - [Local topology and phase 1B decisions](docs/phase-1a.md)
@@ -36,3 +38,4 @@ The [Backoffice Hurl calls](api/backoffice) use the private Kong proxy at `http:
 - [Backoffice operational reads](docs/phase-1c.md)
 - [Financial rules](docs/phase-2.md)
 - [Financial CDC](docs/phase-3a.md)
+- [Balance and statement queries](docs/phase-3b.md)
