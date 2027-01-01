@@ -10,10 +10,9 @@ Install Go, Task, Docker Compose, and [golang-migrate](https://github.com/golang
 task compose
 ```
 
-Once PostgreSQL is accepting connections, run these commands.
+This starts the infrastructure, applies Ledger migrations, checks standby replay, initializes MongoDB, and registers the Debezium connector. Start the Ledger on the host.
 
 ```sh
-task mig:up DB_NAME=ledger DB_PORT=55432
 task ledger
 ```
 

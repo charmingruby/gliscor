@@ -12,7 +12,7 @@
   "publication.autocreate.mode": "filtered",
   "table.include.list": "public.transactions,public.posting",
   "snapshot.mode": "initial",
-  "provide.transaction.metadata": "true",
+  "provide.transaction.metadata": "false",
   "key.converter": "org.apache.kafka.connect.json.JsonConverter",
   "value.converter": "org.apache.kafka.connect.json.JsonConverter",
   "key.converter.schemas.enable": "false",

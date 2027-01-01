@@ -4,8 +4,24 @@ version: "3"
 
 tasks:
   compose:
-    desc: Start the local infrastructure
-    cmd: docker compose up -d
+    desc: Start and configure the local infrastructure
+    cmds:
+      - docker compose up -d
+      - >-
+        docker compose exec -T ledger-db sh -ec
+        'for attempt in $(seq 60); do
+        pg_isready -q -h 127.0.0.1 -U postgres -d ledger && exit 0;
+        sleep 1;
+        done;
+        echo "Ledger PostgreSQL did not become ready" >&2;
+        exit 1'
+      - task: mig:up
+        vars:
+          DB_NAME: ledger
+          DB_PORT: 55432
+      - task: ledger:check-replica
+      - task: mongo:replica
+      - task: cdc:register
 
   mig:up:
     desc: Apply PostgreSQL migrations from the host
@@ -16,17 +32,56 @@ tasks:
       GLISCOR_MIGRATION_DB_PORT: "{{.DB_PORT}}"
     cmd: migrate -path "db/${GLISCOR_MIGRATION_DB_NAME}/migration" -database "postgres://postgres:postgres@localhost:${GLISCOR_MIGRATION_DB_PORT}/${GLISCOR_MIGRATION_DB_NAME}?sslmode=disable" up
 
-  cdc:register:
-    desc: Register the Ledger connector after migrating the primary
-    cmd: >-
-      docker compose exec -T connect curl --fail-with-body --silent --show-error
-      --request PUT --header 'Content-Type: application/json'
-      --data-binary @- http://localhost:8083/connectors/ledger/config
-      < infra/debezium/ledger.json
+  ledger:check-replica:
+    internal: true
+    cmd: |
+      docker compose exec -T ledger-db sh -e <<'SH'
+      export PGPASSWORD="$POSTGRES_PASSWORD" PGCONNECT_TIMEOUT=2
+      primary_lsn=$(psql -XAt -U postgres -d ledger -c 'SELECT pg_current_wal_flush_lsn()')
+      check_replay="SELECT pg_is_in_recovery() AND pg_last_wal_replay_lsn() >= '$primary_lsn'::pg_lsn"
+      for attempt in $(seq 60); do
+        if [ "$(psql -XAt -h ledger-read-db -U postgres -d ledger -c "$check_replay" 2>/dev/null)" = t ]; then
+          exit 0
+        fi
+        sleep 1
+      done
+      echo "Ledger standby did not replay through $primary_lsn" >&2
+      exit 1
+      SH
 
-  cdc:status:
-    desc: Show the Ledger connector and task status
-    cmd: docker compose exec -T connect curl --fail-with-body --silent --show-error http://localhost:8083/connectors/ledger/status
+  mongo:replica:
+    internal: true
+    cmds:
+      - >-
+        docker compose exec -T projector-db mongosh
+        'mongodb://127.0.0.1:27017/?directConnection=true&serverSelectionTimeoutMS=60000'
+        --quiet --eval
+        'try { rs.status().ok } catch (error) {
+        if (error.codeName !== "NotYetInitialized") throw error;
+        rs.initiate({_id: "rs0", members: [{_id: 0, host: "projector-db:27017"}]})
+        }'
+      - >-
+        docker compose exec -T projector-db mongosh
+        'mongodb://projector-db:27017/?replicaSet=rs0&serverSelectionTimeoutMS=60000'
+        --quiet --eval 'db.adminCommand({ping: 1})'
+
+  cdc:register:
+    internal: true
+    cmds:
+      - >-
+        docker compose exec -T connect curl --fail --silent
+        --retry 180 --retry-delay 2 --retry-all-errors --retry-max-time 360 --max-time 10
+        --output /dev/null http://localhost:8083/connectors
+      - for: [ledger.public.transactions, ledger.public.posting]
+        cmd: >-
+          docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh
+          --bootstrap-server kafka:29092 --create --if-not-exists --topic '{{.ITEM}}'
+          --partitions 1 --replication-factor 1
+      - >-
+          docker compose exec -T connect curl --fail-with-body --silent --show-error
+          --request PUT --header 'Content-Type: application/json'
+          --data-binary @- http://localhost:8083/connectors/ledger/config
+          < infra/debezium/ledger.json
 
   ledger:
     desc: Run Ledger on the host
@@ -34,9 +89,9 @@ tasks:
     cmd: go run .
 
   projector:
-    desc: Run Projector on the host
+    desc: Consume Ledger CDC on the host
     dir: cmd/projector
-    cmd: go run .
+    cmd: go run . consume
 
   query:
     desc: Run Query on the host

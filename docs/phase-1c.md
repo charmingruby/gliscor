@@ -6,14 +6,13 @@ The [Kong configuration](../infra/kong/kong.yaml) serves Ledger on port 8000 and
 
 ## Run locally
 
-Start only the infrastructure used by this phase, then migrate the primary.
+Start the local infrastructure and apply the primary migrations.
 
 ```sh
-docker compose up -d ledger-db ledger-read-db kong
-task mig:up DB_NAME=ledger DB_PORT=55432
+task compose
 ```
 
-Once the standby has replayed the migrations, run `task ledger` and `task backoffice` in separate terminals. Port 55433 is the standby. Keep `target_session_attrs=standby&default_transaction_read_only=on` on a local Backoffice database URL override.
+`task compose` waits for the standby to replay the migrations. Then run `task ledger` and `task backoffice` in separate terminals. Port 55433 is the standby. Keep `target_session_attrs=standby&default_transaction_read_only=on` on a local Backoffice database URL override.
 
 Run the [posting call](../api/ledger/post-transaction-v1.hurl) for a transaction ID. Place that ID in the [transaction detail call](../api/backoffice/get-transaction-v1.hurl), then run it with Hurl. The [list](../api/backoffice/list-transactions-v1.hurl) and [account](../api/backoffice/get-account-v1.hurl) calls already use the `demo` fixtures.
 
