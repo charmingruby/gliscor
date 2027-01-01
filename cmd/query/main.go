@@ -43,7 +43,7 @@ func run() error {
 		return err
 	}
 
-	client, err := mongo.Connect(options.Client().ApplyURI(cfg.MongoDBURI))
+	client, err := mongo.Connect(options.Client().ApplyURI(cfg.MongoDBURI).SetTimeout(2 * time.Second))
 	if err != nil {
 		log.Error("mongodb: client error", "error", err)
 		return err
@@ -58,7 +58,7 @@ func run() error {
 	log.Info("mongodb: connected")
 
 	srv, router := httpx.NewServer(cfg.Port)
-	query.RegisterReadiness(router, client)
+	query.New(router, client.Database("query"))
 
 	shutdownErrCh := make(chan error, 1)
 	go shutdown(ctx, log, shutdownErrCh, srv, client)
