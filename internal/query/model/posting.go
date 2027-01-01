@@ -16,7 +16,6 @@ type StatementFilter struct {
 	To        *time.Time
 	TenantID  string
 	AccountID string
-	UpperSeq  int64
 	BeforeSeq int64
 	Limit     int
 }

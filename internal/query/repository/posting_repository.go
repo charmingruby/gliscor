@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -21,15 +22,15 @@ func NewPostingRepository(db *mongo.Database) *PostingRepository {
 func (r *PostingRepository) ListByAccount(ctx context.Context, input model.StatementFilter) ([]model.Posting, error) {
 	filter := bson.M{"tenant_id": input.TenantID, "account_id": input.AccountID}
 	if input.BeforeSeq > 0 {
-		filter["account_seq"] = bson.M{"$lte": input.UpperSeq, "$lt": input.BeforeSeq}
+		filter["account_seq"] = bson.M{"$lt": input.BeforeSeq}
 	}
 
 	dates := bson.M{}
 	if input.From != nil {
-		dates["$gte"] = *input.From
+		dates["$gte"] = mongoDateBoundary(*input.From)
 	}
 	if input.To != nil {
-		dates["$lt"] = *input.To
+		dates["$lt"] = mongoDateBoundary(*input.To)
 	}
 	if len(dates) > 0 {
 		filter["committed_at"] = dates
@@ -47,4 +48,13 @@ func (r *PostingRepository) ListByAccount(ctx context.Context, input model.State
 	}
 
 	return postings, nil
+}
+
+func mongoDateBoundary(date time.Time) time.Time {
+	millisecond := date.Truncate(time.Millisecond)
+	if date.After(millisecond) {
+		return millisecond.Add(time.Millisecond)
+	}
+
+	return millisecond
 }

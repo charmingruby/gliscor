@@ -1,8 +1,6 @@
 package endpoint
 
 import (
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,6 +11,7 @@ import (
 	"github.com/charmingruby/erebor/httpx"
 
 	"github.com/charmingruby/gliscor/internal/query/model"
+	"github.com/charmingruby/gliscor/internal/query/usecase"
 	"github.com/charmingruby/gliscor/internal/shared/customerr"
 )
 
@@ -21,17 +20,6 @@ type GetStatementV1Response struct {
 	Postings   []model.Posting `json:"postings"`
 }
 
-type statementCursor struct {
-	TenantID  string `json:"tenant_id"`
-	AccountID string `json:"account_id"`
-	From      string `json:"from,omitempty"`
-	To        string `json:"to,omitempty"`
-	UpperSeq  int64  `json:"upper_seq"`
-	BeforeSeq int64  `json:"before_seq"`
-}
-
-var errInvalidStatementCursor = errors.New("invalid statement cursor")
-
 func (e *Endpoint) GetStatementV1(w http.ResponseWriter, r *http.Request) {
 	accountID, err := httpx.GetPathParam(r, "account_id")
 	if err != nil {
@@ -39,106 +27,59 @@ func (e *Endpoint) GetStatementV1(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	filter, cursor, err := statementPage(r.URL.Query(), r.Header.Get("X-Tenant-ID"), accountID)
+	input, err := parseStatementQuery(r.URL.Query())
 	if err != nil {
 		httpx.WriteBadRequest(w, r, err)
 		return
 	}
 
-	output, err := e.uc.GetStatement(r.Context(), filter)
+	input.TenantID, input.AccountID = r.Header.Get("X-Tenant-ID"), accountID
+	output, err := e.uc.GetStatement(r.Context(), input)
+	if customerr.IsType(err, customerr.TypeBadRequest) {
+		httpx.WriteBadRequest(w, r, err)
+		return
+	}
 	if err != nil {
 		customerr.HandleHTTPErr(w, r, err)
 		return
 	}
 
-	response := GetStatementV1Response{Postings: output.Postings}
-	if output.BeforeSeq != 0 {
-		cursor.UpperSeq, cursor.BeforeSeq = output.UpperSeq, output.BeforeSeq
-		data, err := json.Marshal(cursor)
-		if err != nil {
-			customerr.HandleHTTPErr(w, r, customerr.Internal("encode statement cursor", err))
-			return
-		}
-
-		response.NextCursor = base64.RawURLEncoding.EncodeToString(data)
-	}
-
-	httpx.WriteOKResponse(w, response)
+	httpx.WriteOKResponse(w, GetStatementV1Response{Postings: output.Postings, NextCursor: output.NextCursor})
 }
 
-func statementPage(
-	query url.Values,
-	tenantID, accountID string,
-) (model.StatementFilter, statementCursor, error) {
-	filter := model.StatementFilter{TenantID: tenantID, AccountID: accountID, Limit: 25}
-	scope := statementCursor{TenantID: tenantID, AccountID: accountID, From: query.Get("from"), To: query.Get("to")}
+func parseStatementQuery(query url.Values) (usecase.GetStatementInput, error) {
+	input := usecase.GetStatementInput{Cursor: query.Get("cursor"), Limit: 25}
 	if query.Has("limit") {
 		limit, err := strconv.Atoi(query.Get("limit"))
 		if err != nil || limit < 1 || limit > 100 {
-			return filter, scope, errors.New("limit must be between 1 and 100")
+			return input, errors.New("limit must be between 1 and 100")
 		}
 
-		filter.Limit = limit
+		input.Limit = limit
 	}
 
 	var err error
-	filter.From, err = statementDate(scope.From)
+	input.From, err = parseStatementDate(query.Get("from"))
 	if err != nil {
-		return filter, scope, fmt.Errorf("invalid from: %w", err)
+		return input, fmt.Errorf("invalid from: %w", err)
 	}
-	filter.To, err = statementDate(scope.To)
+	input.To, err = parseStatementDate(query.Get("to"))
 	if err != nil {
-		return filter, scope, fmt.Errorf("invalid to: %w", err)
-	}
-	if filter.From != nil && filter.To != nil && !filter.From.Before(*filter.To) {
-		return filter, scope, errors.New("from must be before to")
+		return input, fmt.Errorf("invalid to: %w", err)
 	}
 
-	if raw := query.Get("cursor"); raw != "" {
-		cursor, err := readStatementCursor(raw, scope)
-		if err != nil {
-			return filter, scope, err
-		}
-
-		filter.UpperSeq, filter.BeforeSeq = cursor.UpperSeq, cursor.BeforeSeq
-	}
-
-	return filter, scope, nil
+	return input, nil
 }
 
-func statementDate(raw string) (*time.Time, error) {
+func parseStatementDate(raw string) (*time.Time, error) {
 	if raw == "" {
 		return nil, nil
 	}
 
-	value, err := time.Parse(time.RFC3339, raw)
+	date, err := time.Parse(time.RFC3339, raw)
 	if err != nil {
 		return nil, err
 	}
 
-	millisecond := value.Truncate(time.Millisecond)
-	if value.After(millisecond) {
-		millisecond = millisecond.Add(time.Millisecond)
-	}
-
-	return &millisecond, nil
-}
-
-func readStatementCursor(raw string, scope statementCursor) (statementCursor, error) {
-	var cursor statementCursor
-	data, err := base64.RawURLEncoding.DecodeString(raw)
-	if err != nil {
-		return cursor, errInvalidStatementCursor
-	}
-	if err := json.Unmarshal(data, &cursor); err != nil {
-		return cursor, errInvalidStatementCursor
-	}
-
-	if cursor.TenantID != scope.TenantID || cursor.AccountID != scope.AccountID ||
-		cursor.From != scope.From || cursor.To != scope.To ||
-		cursor.BeforeSeq <= 0 || cursor.UpperSeq < cursor.BeforeSeq {
-		return cursor, errInvalidStatementCursor
-	}
-
-	return cursor, nil
+	return &date, nil
 }
